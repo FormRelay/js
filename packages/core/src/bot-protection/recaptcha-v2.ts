@@ -1,6 +1,8 @@
-export type { BotProtectionWidget } from "./types";
+import type { BotProtectionWidget } from "./types";
 import { loadScript } from "./load-script";
 import { createCallbackWidget } from "./create-widget";
+
+export type { BotProtectionWidget };
 
 export interface RecaptchaV2Options {
   siteKey: string;

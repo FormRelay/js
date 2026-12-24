@@ -1,5 +1,7 @@
-export type { BotProtectionWidget } from "./types";
+import type { BotProtectionWidget } from "./types";
 import { loadScript } from "./load-script";
+
+export type { BotProtectionWidget };
 
 /** A token counts for two minutes. */
 const TOKEN_LIFETIME = 110_000;
@@ -35,7 +37,7 @@ export async function loadRecaptchaV3(options: RecaptchaV3Options): Promise<BotP
     untilStale() {
       clearTimeout(timer);
 
-      return new Promise((resolve) => {
+      return new Promise<void>((resolve) => {
         refresh = resolve;
         timer = setTimeout(resolve, TOKEN_LIFETIME);
       });
