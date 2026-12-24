@@ -4,6 +4,17 @@ import type { FormSchema, JsonSchema, BotProtection, FormField } from "@formrela
 import type { BotProtectionWidget } from "@formrelay/core/bot-protection";
 import type { UseFormRelayOptions, UseFormRelayReturn } from "../types";
 
+function toFormRelayError(error: unknown): FormRelayError {
+  return error instanceof FormRelayError
+    ? error
+    : new FormRelayError({
+        type: "",
+        title: "Unexpected error",
+        status: 0,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+}
+
 export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
   if (options.initialSchema?.encryption && !options.publicKey) {
     throw new Error("An encrypted form needs a publicKey, to load the form's encryption key");
@@ -65,15 +76,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
       schema.value = loadedSchema;
       initializeValues(loadedSchema);
     } catch (error) {
-      schemaError.value =
-        error instanceof FormRelayError
-          ? error
-          : new FormRelayError({
-              type: "",
-              title: "Unexpected error",
-              status: 0,
-              detail: error instanceof Error ? error.message : String(error),
-            });
+      schemaError.value = toFormRelayError(error);
     } finally {
       schemaLoading.value = false;
     }
@@ -96,10 +99,9 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     submitting.value = true;
 
     try {
-      const result = await client.submit(
-        { ...values },
-        botToken.value ? { botToken: botToken.value } : {},
-      );
+      const result = await client
+        .submit({ ...values }, botToken.value ? { botToken: botToken.value } : {})
+        .catch((error: unknown) => ({ success: false as const, error: toFormRelayError(error) }));
 
       if (result.success) {
         submitted.value = true;
@@ -108,6 +110,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
         if (result.error instanceof ValidationError) {
           errors.value = result.error.fieldErrors;
         }
+        renewBotToken();
         options.onError?.(result.error);
       }
     } finally {
@@ -118,6 +121,14 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
   let currentWidget: BotProtectionWidget | null = null;
   let tokenLoopHandle: { stop: () => void } | null = null;
 
+  /** A token works once, so the next try needs a new one. */
+  function renewBotToken() {
+    if (!currentWidget) return;
+
+    botToken.value = null;
+    currentWidget.reset();
+  }
+
   function reset() {
     for (const key of Object.keys(values)) {
       values[key] = "";
@@ -125,9 +136,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     errors.value = {};
     submitted.value = false;
     botToken.value = null;
-    if (currentWidget) {
-      currentWidget.reset();
-    }
+    renewBotToken();
   }
 
   function setBotToken(token: string) {

@@ -1,6 +1,9 @@
 export type { BotProtectionWidget } from "./types";
 import { loadScript } from "./load-script";
 
+/** A token counts for two minutes. */
+const TOKEN_LIFETIME = 110_000;
+
 export interface RecaptchaV3Options {
   siteKey: string;
   action?: string;
@@ -22,16 +25,26 @@ export async function loadRecaptchaV3(options: RecaptchaV3Options): Promise<BotP
   });
 
   const action = options.action ?? "submit";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let refresh: (() => void) | undefined;
 
   return {
     async getToken(): Promise<string> {
       return window.grecaptcha.execute(options.siteKey, { action });
     },
+    untilStale() {
+      clearTimeout(timer);
+
+      return new Promise((resolve) => {
+        refresh = resolve;
+        timer = setTimeout(resolve, TOKEN_LIFETIME);
+      });
+    },
     reset() {
-      // v3 is invisible — no widget to reset
+      refresh?.();
     },
     remove() {
-      // v3 is invisible — no widget to remove
+      clearTimeout(timer);
     },
   };
 }

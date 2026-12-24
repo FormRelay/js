@@ -30,7 +30,7 @@ interface RawFormField {
   type: string;
   is_required: boolean;
   html_input_type: string;
-  options: { label: string; value: string }[] | null;
+  options: string[] | null;
   help_text: string | null;
   order: number;
   column_span: number;
@@ -126,7 +126,7 @@ function transformField(raw: RawFormField): FormField {
     type: raw.type,
     isRequired: raw.is_required,
     htmlInputType: raw.html_input_type,
-    options: raw.options,
+    options: raw.options?.map((option) => ({ label: option, value: option })) ?? null,
     helpText: raw.help_text,
     order: raw.order,
     columnSpan: raw.column_span,
