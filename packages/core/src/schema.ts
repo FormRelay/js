@@ -36,15 +36,21 @@ interface RawFormField {
   column_span: number;
 }
 
+/**
+ * The fetcher asks whether the schema changed since the last time, unless
+ * `fresh`: a cache may still hold the one that turned out to be outdated.
+ */
 export function createSchemaFetcher(
   formId: string,
   baseUrl: string,
   publicKey: string,
   httpClient: HttpAdapter,
-): () => Promise<FormSchema> {
+): (fresh?: boolean) => Promise<FormSchema> {
   let cache: SchemaCache | null = null;
 
-  return async function getSchema(): Promise<FormSchema> {
+  return async function getSchema(fresh = false): Promise<FormSchema> {
+    if (fresh) cache = null;
+
     const url = `${baseUrl}/api/v1/form/${formId}/schema`;
     const headers: Record<string, string> = {
       "X-Form-Public-Key": publicKey,
@@ -57,7 +63,7 @@ export function createSchemaFetcher(
       headers["If-Modified-Since"] = cache.lastModified;
     }
 
-    const response = await httpClient.get(url, { headers });
+    const response = await httpClient.get(url, { headers, cache: fresh ? "reload" : "default" });
 
     if (response.status === 304 && cache) {
       return cache.schema;

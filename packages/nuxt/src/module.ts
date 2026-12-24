@@ -3,6 +3,8 @@ import { defineNuxtModule, addImports, addComponent, createResolver } from "@nux
 export interface ModuleOptions {
   publicKey?: string;
   secretKey?: string;
+  /** The fingerprint of your team's key, for all forms: no field is sent unencrypted. */
+  encryptionPin?: string;
 }
 
 export default defineNuxtModule<ModuleOptions>({
@@ -16,6 +18,7 @@ export default defineNuxtModule<ModuleOptions>({
 
     nuxt.options.runtimeConfig.public.formrelay = {
       publicKey: options.publicKey,
+      encryptionPin: options.encryptionPin,
     };
 
     if (options.secretKey) {

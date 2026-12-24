@@ -50,7 +50,11 @@ const form = createForm("your-form-id", {
 });
 ```
 
-With a pin, the key has to be signed by your team, and nothing is ever sent unencrypted. When that is not possible, `submit()` returns an `EncryptionError` and sends nothing. The pin keeps working when your team changes its keys. After a leaked recovery kit, replace it with the new one.
+With a pin, the key has to be signed by your team, and no field is ever sent unencrypted. When that is not possible, `submit()` returns an `EncryptionError` and sends nothing. The pin keeps working when your team changes its keys. When you changed them because one leaked, put the new pin in your site too.
+
+Without a pin, FormRelay decides whether the form is encrypted and with which key. A page that was open before you switched encryption on sends its first submission unencrypted: a form that requires encryption refuses it, and one that has it as optional stores it.
+
+Three things stay readable next to the locked fields, because FormRelay needs them to answer: a language code in `_locale`, the empty honeypot field and the bot protection token. Files can't be sent with an encrypted form.
 
 ## Framework packages
 

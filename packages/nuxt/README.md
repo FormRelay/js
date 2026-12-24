@@ -45,6 +45,8 @@ const { fields, values, errors, submit, submitted, canSubmit } = await useFormRe
 </template>
 ```
 
+For forms with [end-to-end encryption](https://www.npmjs.com/package/@formrelay/core), set `encryptionPin` next to `publicKey` in `nuxt.config.ts`, or pass it to `useFormRelay`, to make sure that no field is ever sent unencrypted.
+
 The schema is fetched server-side during SSR and hydrated to the client — no loading flash.
 
 ## Documentation

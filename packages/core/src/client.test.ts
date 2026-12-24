@@ -255,7 +255,7 @@ describe("createForm", () => {
 
     test.each([
       ["the server says the form is not encrypted", SCHEMA_RESPONSE, vectors.signing_keys[0].kid],
-      ["the key is not signed by the pinned key", encryptedSchema, "another-pin"],
+      ["the key is not signed by the pinned key", encryptedSchema, "a".repeat(43)],
     ])("sends nothing when %s", async (_, schema, encryptionPin) => {
       const client = clientWith(schema);
       const form = createForm(vectors.form, {
@@ -280,6 +280,43 @@ describe("createForm", () => {
       expect(client.post).not.toHaveBeenCalled();
     });
 
+    test("sends nothing when a pinned form's schema does not load", async () => {
+      const client = clientWith(null);
+      client.get = vi.fn(() => Promise.reject(new Error("offline")));
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin: vectors.signing_keys[0].kid,
+      });
+
+      expect(await form.submit({ email: "zoe@example.com" })).toMatchObject({
+        success: false,
+        error: { name: "EncryptionError" },
+      });
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("recovers once the server has a usable key again", async () => {
+      const client = clientWith(encryptedSchema);
+      const usable = client.get;
+      client.get = clientWith({
+        data: { ...encryptedSchema.data, encryption: { mode: "required", key: null } },
+      }).get;
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(false);
+      client.get = usable;
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(true);
+    });
+
+    test("refuses a file, which JSON would silently drop", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ photo: new Blob(["x"]) })).success).toBe(false);
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
     test("loads the key again after the server refused it", async () => {
       const client = clientWith(encryptedSchema, {
         status: 422,
@@ -291,10 +328,23 @@ describe("createForm", () => {
       await form.submit({ email: "zoe@example.com" });
 
       expect(client.get).toHaveBeenCalledTimes(2);
+      // Past every cache: one of them may have handed out the outdated schema.
+      expect(vi.mocked(client.get).mock.calls[1][1]).toEqual({
+        headers: { "X-Form-Public-Key": "pk_fr_test" },
+        cache: "reload",
+      });
     });
 
     test("needs a public key to use a pin", () => {
-      expect(() => createForm(vectors.form, { encryptionPin: "pin" })).toThrow("publicKey");
+      expect(() => createForm(vectors.form, { encryptionPin: "a".repeat(43) })).toThrow(
+        "publicKey",
+      );
+    });
+
+    test.each(["", "undefined", "pk_fr_test"])("refuses %j as a pin", (encryptionPin) => {
+      expect(() => createForm(vectors.form, { publicKey: "pk_fr_test", encryptionPin })).toThrow(
+        "not a key fingerprint",
+      );
     });
   });
 });

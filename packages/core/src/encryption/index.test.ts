@@ -117,6 +117,8 @@ describe("a pinned key", () => {
       private: await exportJWK(pair.privateKey),
     } as unknown as typeof signer;
     const statement = await sign(stranger, {
+      v: 1,
+      team: vectors.team,
       type: "form-key",
       form: vectors.form,
       key: vectors.form_key.kid,
@@ -137,6 +139,8 @@ describe("a pinned key", () => {
 
   test("does not walk back from a newer pin to an older key", async () => {
     const byOldKey = await sign(oldSigner, {
+      v: 1,
+      team: vectors.team,
       type: "form-key",
       form: vectors.form,
       key: vectors.form_key.kid,
@@ -148,23 +152,53 @@ describe("a pinned key", () => {
   });
 
   test("refuses another kind of signed message", async () => {
-    const claims = { type: "form-key", form: vectors.form, key: vectors.form_key.kid };
+    const claims = {
+      v: 1,
+      team: vectors.team,
+      type: "form-key",
+      form: vectors.form,
+      key: vectors.form_key.kid,
+    };
+    const lockWith = async (...statement: Parameters<typeof sign>) =>
+      lockFields(
+        {},
+        vectors.form,
+        encryption({ statements: [await sign(...statement)] }),
+        signer.kid,
+      );
+
+    await expect(lockWith(signer, claims)).resolves.toBeTypeOf("string");
+    await expect(lockWith(signer, claims, "JWT")).rejects.toThrow("does not match");
+    await expect(lockWith(signer, { ...claims, type: "door" })).rejects.toThrow("does not match");
+    await expect(lockWith(signer, { ...claims, v: 2 })).rejects.toThrow("does not match");
+  });
+
+  test("skips statements it does not know", async () => {
+    const statements = [
+      "nonsense",
+      await sign(signer, { v: 2, team: vectors.team, type: "later" }, "formrelay-later+jwt"),
+      ...vectors.statements,
+    ];
 
     await expect(
-      lockFields(
-        {},
-        vectors.form,
-        encryption({ statements: [await sign(signer, claims, "JWT")] }),
-        signer.kid,
-      ),
-    ).rejects.toThrow();
+      lockFields({}, vectors.form, encryption({ statements }), signer.kid),
+    ).resolves.toBeTypeOf("string");
+  });
+
+  test("refuses a chain that moves to another team", async () => {
+    const statements = [
+      vectors.statements[0],
+      await sign(signer, {
+        v: 1,
+        team: "another",
+        type: "form-key",
+        form: vectors.form,
+        key: vectors.form_key.kid,
+      }),
+    ];
+
     await expect(
-      lockFields(
-        {},
-        vectors.form,
-        encryption({ statements: [await sign(signer, { ...claims, type: "door" })] }),
-        signer.kid,
-      ),
+      lockFields({}, vectors.form, encryption({ statements }), oldSigner.kid),
     ).rejects.toThrow("does not match");
   });
 });
