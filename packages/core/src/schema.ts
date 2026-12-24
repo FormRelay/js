@@ -1,6 +1,6 @@
 import type { HttpAdapter } from "./http/types";
 import { parseJsonSafe } from "./http/parse-json";
-import type { BotProtection, FormField, FormSchema } from "./types";
+import type { BotProtection, FormEncryption, FormField, FormSchema } from "./types";
 import { FormRelayError, parseErrorResponse } from "./errors";
 
 interface SchemaCache {
@@ -19,6 +19,7 @@ interface RawSchemaResponse {
     validation_schema: Record<string, unknown>;
     honeypot_field: string | null;
     bot_protection: { type: string; site_key: string } | null;
+    encryption?: FormEncryption | null;
     submit_url: string;
   };
 }
@@ -35,15 +36,21 @@ interface RawFormField {
   column_span: number;
 }
 
+/**
+ * The fetcher asks whether the schema changed since the last time, unless
+ * `fresh`: a cache may still hold the one that turned out to be outdated.
+ */
 export function createSchemaFetcher(
   formId: string,
   baseUrl: string,
   publicKey: string,
   httpClient: HttpAdapter,
-): () => Promise<FormSchema> {
+): (fresh?: boolean) => Promise<FormSchema> {
   let cache: SchemaCache | null = null;
 
-  return async function getSchema(): Promise<FormSchema> {
+  return async function getSchema(fresh = false): Promise<FormSchema> {
+    if (fresh) cache = null;
+
     const url = `${baseUrl}/api/v1/form/${formId}/schema`;
     const headers: Record<string, string> = {
       "X-Form-Public-Key": publicKey,
@@ -56,7 +63,11 @@ export function createSchemaFetcher(
       headers["If-Modified-Since"] = cache.lastModified;
     }
 
-    const response = await httpClient.get(url, { headers });
+    // "no-store" or nothing: Cloudflare Workers refuses "default" and "reload".
+    const response = await httpClient.get(url, {
+      headers,
+      ...(fresh ? { cache: "no-store" as const } : {}),
+    });
 
     if (response.status === 304 && cache) {
       return cache.schema;
@@ -103,6 +114,7 @@ function transformSchema(raw: RawSchemaResponse["data"]): FormSchema {
           siteKey: raw.bot_protection.site_key,
         }
       : null,
+    encryption: raw.encryption ?? null,
     submitUrl: raw.submit_url,
   };
 }

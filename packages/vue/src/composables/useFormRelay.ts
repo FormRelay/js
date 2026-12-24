@@ -5,10 +5,15 @@ import type { BotProtectionWidget } from "@formrelay/core/bot-protection";
 import type { UseFormRelayOptions, UseFormRelayReturn } from "../types";
 
 export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
+  if (options.initialSchema?.encryption && !options.publicKey) {
+    throw new Error("An encrypted form needs a publicKey, to load the form's encryption key");
+  }
+
   const client = createForm(options.formId, {
     publicKey: options.publicKey,
     botProtection: options.botProtection,
     honeypotField: options.honeypotField,
+    encryptionPin: options.encryptionPin,
   });
 
   const schema = ref<FormSchema | null>(null);

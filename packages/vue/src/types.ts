@@ -13,6 +13,8 @@ export interface UseFormRelayOptions {
   initialSchema?: FormSchema;
   botProtection?: BotProtection;
   honeypotField?: string;
+  /** The fingerprint of your team's key: no field is sent unencrypted. Read once, at setup. */
+  encryptionPin?: string;
   botProtectionContainer?: Ref<HTMLElement | null>;
   validate?: (data: Record<string, unknown>, schema: JsonSchema) => Record<string, string[]>;
   onSuccess?: (result: { message: string }) => void;

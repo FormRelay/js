@@ -37,6 +37,27 @@ if (result.success) {
 
 All entrypoints are tree-shakeable — unused code is never bundled.
 
+## Encrypted forms
+
+When a form has end-to-end encryption on, the fields are locked in the visitor's browser and only your team can read them. This works by itself, as long as you pass a `publicKey`. The code for it is only loaded for encrypted forms.
+
+Pass `encryptionPin` (from the form's setup page) to be sure of it:
+
+```ts
+const form = createForm("your-form-id", {
+  publicKey: "pk_fr_...",
+  encryptionPin: "...",
+});
+```
+
+With a pin, the key has to be signed by your team, and no field is ever sent unencrypted. When that is not possible, `submit()` returns an `EncryptionError` and sends nothing. The pin keeps working when your team changes its keys. When you changed them because one leaked, put the new pin in your site too.
+
+A pin that is `undefined` is no pin. When it comes from a build variable, add `?? ""`, so that a variable you forgot to set is an error: `encryptionPin: import.meta.env.VITE_FORMRELAY_PIN ?? ""`.
+
+Without a pin, FormRelay decides whether the form is encrypted and with which key. A page that was open before you switched encryption on, or opened within a minute after, keeps sending unencrypted until it is reloaded or refused. A form that requires encryption refuses those submissions; one that has it as optional stores them.
+
+Three things stay readable next to the locked fields, because FormRelay needs them to answer: a language code in `_locale`, the empty honeypot field and the bot protection token. Files can't be sent with an encrypted form.
+
 ## Framework packages
 
 For Vue, Nuxt, or React, use the framework-specific packages instead:

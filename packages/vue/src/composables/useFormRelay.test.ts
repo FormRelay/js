@@ -158,6 +158,15 @@ describe("useFormRelay", () => {
     expect(values.name).toBe("");
   });
 
+  test("refuses an encrypted schema that it cannot load a key for", () => {
+    expect(() =>
+      useFormRelay({
+        formId: "form-1",
+        initialSchema: { ...mockSchema, encryption: { mode: "required", key: null } },
+      }),
+    ).toThrow("publicKey");
+  });
+
   test("uses initialSchema and skips fetch when provided", () => {
     const { schema, schemaLoading, fields, values } = useFormRelay({
       formId: "01abc",
@@ -473,10 +482,7 @@ describe("useFormRelay", () => {
     values.email = "john@example.com";
     await submit();
 
-    expect(mockSubmit).toHaveBeenCalledWith(
-      { email: "john@example.com" },
-      {},
-    );
+    expect(mockSubmit).toHaveBeenCalledWith({ email: "john@example.com" }, {});
     expect(submitted.value).toBe(true);
   });
 

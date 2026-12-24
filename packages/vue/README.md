@@ -48,6 +48,10 @@ const { fields, values, errors, submit, submitting, submitted, canSubmit } = use
 </template>
 ```
 
+## Encrypted forms
+
+Forms with end-to-end encryption work by themselves when you pass a `publicKey`. Pass `encryptionPin` (`encryption-pin` on the component) to make sure that no field is ever sent unencrypted. The pin is read once, at setup. When encrypting is not possible, nothing is sent and `onError` gets an `EncryptionError`. See [`@formrelay/core`](https://www.npmjs.com/package/@formrelay/core).
+
 ## Using with Nuxt?
 
 Use [`@formrelay/nuxt`](https://www.npmjs.com/package/@formrelay/nuxt) instead for auto-imports and SSR support.

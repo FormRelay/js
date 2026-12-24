@@ -6,6 +6,7 @@ export function createFetchAdapter(): HttpAdapter {
       const response = await fetch(url, {
         method: "GET",
         headers: options.headers,
+        ...(options.cache ? { cache: options.cache } : {}),
       });
       return {
         status: response.status,

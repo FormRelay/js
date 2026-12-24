@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { h, nextTick, ref } from "vue";
 import FormRelay from "./FormRelay";
-import { FormRelayError } from "@formrelay/core";
+import { createForm, FormRelayError } from "@formrelay/core";
 
 const mockSchema = {
   id: "01abc",
@@ -41,6 +41,18 @@ vi.mock("@formrelay/core", async (importOriginal) => {
 });
 
 describe("FormRelay", () => {
+  test("passes the encryption pin on, so a pinned form never sends plain text", () => {
+    mount(FormRelay, {
+      props: { formId: "01abc", publicKey: "pk_fr_test", encryptionPin: "the-pin" },
+      slots: { default: () => h("div") },
+    });
+
+    expect(createForm).toHaveBeenCalledWith(
+      "01abc",
+      expect.objectContaining({ encryptionPin: "the-pin" }),
+    );
+  });
+
   test("exposes composable state as slot props", async () => {
     let slotProps: any;
 

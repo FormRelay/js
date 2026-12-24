@@ -18,6 +18,7 @@ export default defineComponent({
       default: undefined,
     },
     honeypotField: { type: String, default: undefined },
+    encryptionPin: { type: String, default: undefined },
     validate: {
       type: Function as PropType<
         (data: Record<string, unknown>, schema: JsonSchema) => Record<string, string[]>
@@ -41,6 +42,7 @@ export default defineComponent({
       botProtectionContainer: toRef(props, "botProtectionContainer"),
       botProtection: props.botProtection,
       honeypotField: props.honeypotField,
+      encryptionPin: props.encryptionPin,
       validate: props.validate,
       onSuccess: props.onSuccess,
       onError: props.onError,

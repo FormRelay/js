@@ -37,6 +37,7 @@ export async function useFormRelay(options: Partial<UseFormRelayOptions> & { for
   const runtimeConfig = useRuntimeConfig();
   const config = runtimeConfig.public.formrelay as {
     publicKey?: string;
+    encryptionPin?: string;
   };
 
   const secretKey = (runtimeConfig as Record<string, unknown>).formrelaySecretKey as
@@ -76,6 +77,7 @@ export async function useFormRelay(options: Partial<UseFormRelayOptions> & { for
       botProtectionContainer: options.botProtectionContainer,
       botProtection: options.botProtection,
       honeypotField: options.honeypotField,
+      encryptionPin: options.encryptionPin ?? config.encryptionPin,
       validate: options.validate,
       onSuccess: options.onSuccess,
       onError: options.onError,

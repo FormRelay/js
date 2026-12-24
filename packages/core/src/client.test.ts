@@ -1,4 +1,6 @@
+import { compactDecrypt, importJWK } from "jose";
 import { describe, expect, test, vi } from "vitest";
+import vectors from "../test-vectors/encryption.json";
 import { createForm } from "./client";
 import type { HttpAdapter, HttpResponse } from "./http/types";
 
@@ -28,20 +30,16 @@ const SCHEMA_RESPONSE = {
 
 function createMockHttpClient(): HttpAdapter {
   return {
-    get: vi.fn(
-      async (): Promise<HttpResponse> => ({
-        status: 200,
-        headers: { get: () => null },
-        json: () => Promise.resolve(SCHEMA_RESPONSE),
-      }),
-    ),
-    post: vi.fn(
-      async (): Promise<HttpResponse> => ({
-        status: 200,
-        headers: { get: () => null },
-        json: () => Promise.resolve({ message: "Form submitted successfully." }),
-      }),
-    ),
+    get: vi.fn(async (): Promise<HttpResponse> => ({
+      status: 200,
+      headers: { get: () => null },
+      json: () => Promise.resolve(SCHEMA_RESPONSE),
+    })),
+    post: vi.fn(async (): Promise<HttpResponse> => ({
+      status: 200,
+      headers: { get: () => null },
+      json: () => Promise.resolve({ message: "Form submitted successfully." }),
+    })),
   };
 }
 
@@ -182,5 +180,176 @@ describe("createForm", () => {
       },
       expect.any(Object),
     );
+  });
+
+  describe("with encryption", () => {
+    const encryptedSchema = {
+      data: {
+        ...SCHEMA_RESPONSE.data,
+        id: vectors.form,
+        encryption: {
+          mode: "required",
+          key: { kid: vectors.form_key.kid, ...vectors.form_key.public },
+          statements: vectors.statements,
+        },
+      },
+    };
+
+    function clientWith(schema: unknown, post?: { status: number; body: unknown }): HttpAdapter {
+      const client = createMockHttpClient();
+      client.get = vi.fn(async () => ({
+        status: 200,
+        headers: { get: () => null },
+        json: () => Promise.resolve(schema),
+      }));
+      if (post) {
+        client.post = vi.fn(async () => ({
+          status: post.status,
+          headers: { get: () => null },
+          json: () => Promise.resolve(post.body),
+        }));
+      }
+      return client;
+    }
+
+    test("sends the fields locked, next to the fields that the server needs", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin: vectors.signing_keys[0].kid,
+      });
+
+      const result = await form.submit(
+        { email: "zoe@example.com", _locale: "nl" },
+        { botToken: "token" },
+      );
+
+      expect(result.success).toBe(true);
+      const body = vi.mocked(client.post).mock.calls[0][1] as Record<string, string>;
+      expect(Object.keys(body).sort()).toEqual([
+        "_encrypted",
+        "_hp_phone",
+        "_locale",
+        "cf-turnstile-response",
+      ]);
+      expect(JSON.stringify(body)).not.toContain("zoe@example.com");
+
+      const { plaintext } = await compactDecrypt(
+        body._encrypted,
+        await importJWK(vectors.form_key.private, "ECDH-ES"),
+      );
+      expect(JSON.parse(new TextDecoder().decode(plaintext)).fields).toEqual({
+        email: "zoe@example.com",
+      });
+    });
+
+    test("locks a _locale that is not a language code with the other fields", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      await form.submit({ _locale: "zoe@example.com" });
+
+      expect(vi.mocked(client.post).mock.calls[0][1]).not.toHaveProperty("_locale");
+    });
+
+    test.each([
+      ["the server says the form is not encrypted", SCHEMA_RESPONSE, vectors.signing_keys[0].kid],
+      ["the key is not signed by the pinned key", encryptedSchema, "a".repeat(43)],
+    ])("sends nothing when %s", async (_, schema, encryptionPin) => {
+      const client = clientWith(schema);
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin,
+      });
+
+      const result = await form.submit({ email: "zoe@example.com" });
+
+      expect(result).toMatchObject({ success: false, error: { name: "EncryptionError" } });
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("sends nothing when the form has no usable key, also without a pin", async () => {
+      const client = clientWith({
+        data: { ...encryptedSchema.data, encryption: { mode: "optional", key: null } },
+      });
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(false);
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("sends nothing when a pinned form's schema does not load", async () => {
+      const client = clientWith(null);
+      client.get = vi.fn(() => Promise.reject(new Error("offline")));
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin: vectors.signing_keys[0].kid,
+      });
+
+      expect(await form.submit({ email: "zoe@example.com" })).toMatchObject({
+        success: false,
+        error: { name: "EncryptionError" },
+      });
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("recovers once the server has a usable key again", async () => {
+      const client = clientWith(encryptedSchema);
+      const usable = client.get;
+      client.get = clientWith({
+        data: { ...encryptedSchema.data, encryption: { mode: "required", key: null } },
+      }).get;
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(false);
+      client.get = usable;
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(true);
+    });
+
+    test("refuses a file, which JSON would silently drop", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ photo: new Blob(["x"]) })).success).toBe(false);
+      expect((await form.submit(new FormData() as never)).success).toBe(false);
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("loads the key again after the server refused it", async () => {
+      const client = clientWith(encryptedSchema, {
+        status: 422,
+        body: { type: "https://formrelay.app/docs/api-errors#unknown-encryption-key" },
+      });
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      await form.submit({ email: "zoe@example.com" });
+      await form.submit({ email: "zoe@example.com" });
+
+      expect(client.get).toHaveBeenCalledTimes(2);
+      // Without a cache mode: Cloudflare Workers throws on "default".
+      expect(vi.mocked(client.get).mock.calls[0][1]).toStrictEqual({
+        headers: { "X-Form-Public-Key": "pk_fr_test" },
+      });
+      // Past every cache: one of them may have handed out the outdated schema.
+      expect(vi.mocked(client.get).mock.calls[1][1]).toEqual({
+        headers: { "X-Form-Public-Key": "pk_fr_test" },
+        cache: "no-store",
+      });
+    });
+
+    test("needs a public key to use a pin", () => {
+      expect(() => createForm(vectors.form, { encryptionPin: "a".repeat(43) })).toThrow(
+        "publicKey",
+      );
+    });
+
+    test.each(["", "undefined", "pk_fr_test"])("refuses %j as a pin", (encryptionPin) => {
+      expect(() => createForm(vectors.form, { publicKey: "pk_fr_test", encryptionPin })).toThrow(
+        "not a key fingerprint",
+      );
+    });
   });
 });

@@ -45,6 +45,16 @@ export class ValidationError extends FormRelayError {
   }
 }
 
+/**
+ * The submission could not be encrypted, so nothing was sent.
+ */
+export class EncryptionError extends FormRelayError {
+  constructor(detail: string) {
+    super({ type: "", title: "Encryption Failed", status: 0, detail });
+    this.name = "EncryptionError";
+  }
+}
+
 export class RateLimitError extends FormRelayError {
   constructor(options: ErrorOptions) {
     super(options);
