@@ -32,13 +32,13 @@ async function pair(alg) {
 async function sign(signer, claims) {
   return new SignJWT({ v: 1, team, ...claims })
     .setProtectedHeader({ alg: "ES256", typ: "formrelay-statement+jwt", jwk: signer.public })
-    .setIssuedAt(1_767_225_600)
     .sign(await importJWK(signer.private, "ES256"));
 }
 
 const oldSigner = await pair("ES256");
 const signer = await pair("ES256");
 const formKey = await pair("ECDH-ES");
+const teamEncryptionKey = await pair("ECDH-ES");
 const fields = { naam: "Zoë de Vries", kinderen: ["Bo", "Sam"], akkoord: true, opmerking: "👋" };
 
 const json = new TextEncoder().encode(JSON.stringify({ v: 1, fields }));
@@ -64,7 +64,11 @@ await writeFile(
       signing_keys: [oldSigner, signer],
       form_key: formKey,
       statements: [
-        await sign(oldSigner, { type: "team-key", signing_key: signer.kid }),
+        await sign(oldSigner, {
+          type: "team-key",
+          signing_key: signer.kid,
+          encryption_key: teamEncryptionKey.kid,
+        }),
         await sign(signer, { type: "form-key", form, key: formKey.kid }),
       ],
       fields,

@@ -248,6 +248,15 @@ describe("createForm", () => {
       });
     });
 
+    test("locks a _locale that is not a language code with the other fields", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      await form.submit({ _locale: "zoe@example.com" });
+
+      expect(vi.mocked(client.post).mock.calls[0][1]).not.toHaveProperty("_locale");
+    });
+
     test.each([
       ["the server says the form is not encrypted", SCHEMA_RESPONSE, vectors.signing_keys[0].kid],
       ["the key is not signed by the pinned key", encryptedSchema, "another-pin"],

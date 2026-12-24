@@ -49,14 +49,22 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
   }
 
   /**
-   * Loaded on demand, so forms without encryption don't pay for it. `_locale`
-   * stays readable: the server needs it to answer in the visitor's language.
+   * Loaded on demand, so forms without encryption don't pay for it. Only a
+   * language code in `_locale` stays readable: the server needs it to answer
+   * in the visitor's language.
    */
-  async function lockSubmission({ _locale, ...fields }: Record<string, unknown>) {
+  async function lockSubmission(data: Record<string, unknown>) {
+    const { _locale, ...fields } = data;
+    const hasLocale = typeof _locale === "string" && /^[a-z]{2}([-_][a-z]{2})?$/i.test(_locale);
     const { lockFields } = await import("./encryption");
-    const block = await lockFields(fields, formId, cachedSchema?.encryption, options.encryptionPin);
+    const block = await lockFields(
+      hasLocale ? fields : data,
+      formId,
+      cachedSchema?.encryption,
+      options.encryptionPin,
+    );
 
-    return { _encrypted: block, ...(_locale === undefined ? {} : { _locale }) };
+    return { _encrypted: block, ...(hasLocale ? { _locale } : {}) };
   }
 
   return {
