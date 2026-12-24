@@ -135,13 +135,13 @@ describe("getAppKey", () => {
     expect((await getAppKey("removed")).id).not.toBe(key.id);
   });
 
-  test("asks the browser to keep the key, also when it refused before", async () => {
+  test("asks the browser to keep the key, once per page load", async () => {
     const persist = vi.fn().mockResolvedValue(false);
     vi.stubGlobal("navigator", { storage: { persist } });
     await getAppKey("kept");
     await getAppKey("kept");
     vi.unstubAllGlobals();
 
-    expect(persist).toHaveBeenCalledTimes(2);
+    expect(persist).toHaveBeenCalledTimes(1);
   });
 });

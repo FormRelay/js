@@ -60,6 +60,8 @@ export async function createAppKey(): Promise<AppKey> {
   };
 }
 
+let askedToPersist: Promise<unknown> | undefined;
+
 /**
  * This browser's own key, made the first time and kept in IndexedDB. Give
  * people who share a browser a `name` each.
@@ -68,9 +70,9 @@ export async function createAppKey(): Promise<AppKey> {
  * the submissions are not lost.
  */
 export async function getAppKey(name = "default"): Promise<AppKey> {
-  // Else the browser may clear it when space runs out. Asked every time, as a
-  // browser can refuse a site that is still new to it.
-  navigator.storage?.persist?.().catch(() => undefined);
+  // Else the browser may clear it when space runs out. Asked on every page
+  // load, as a browser can refuse a site that is still new to it.
+  askedToPersist ??= navigator.storage?.persist?.().catch(() => undefined);
 
   const saved = await withStore<AppKey | undefined>("readonly", (store) => store.get(name));
   if (saved) return saved;
@@ -90,9 +92,12 @@ export async function getAppKey(name = "default"): Promise<AppKey> {
 }
 
 /**
- * Forget this browser's key, such as when someone signs out for good. The next
- * `getAppKey()` makes a new one. You need that after the team removed the
- * app: FormRelay does not take a removed key again.
+ * Forget this browser's key for good. The next `getAppKey()` makes a new one.
+ * You need that after the team removed the app: FormRelay does not take a
+ * removed key again.
+ *
+ * Not after the team started over with new keys. Connect the same key again
+ * then, as it may be the only one left that opens the older submissions.
  */
 export async function forgetAppKey(name = "default"): Promise<void> {
   await withStore("readwrite", (store) => store.delete(name));

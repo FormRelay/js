@@ -70,7 +70,7 @@ const appKey = await getAppKey();
 ```
 
 1. Show `JSON.stringify(appKey.publicKey)` once. A teammate pastes it in FormRelay under Settings, Encryption, "Connect an app", and picks the forms.
-2. Let your server fetch the submissions and the form's keys from the REST API with a personal access token, and pass them on. The token stays on your server, which only ever handles locked data:
+2. Let your server fetch the submissions and the form's keys from the REST API with a personal access token, and pass them on. The token stays on your server, where encrypted submissions stay locked:
    - `GET https://formrelay.app/api/v1/forms/{form}/submissions`
    - `GET https://formrelay.app/api/v1/forms/{form}/keys?app={appKey.id}`
 3. Open them in the browser:
@@ -93,7 +93,8 @@ for (const submission of submissions) {
 
 - People who share a browser each need their own key: pass a name, as in `getAppKey("user-" + user.id)`. Without it, the next person uses the key of the one before.
 - Clearing the site's data removes the key, and Safari may do that after a week without a visit. Then connect the new one: no submissions are lost, as long as your team still has access in FormRelay.
-- After your team removed the app, call `forgetAppKey()` and connect the new key. FormRelay does not take a removed one again.
+- After your team removed the app, FormRelay does not take its key again. Call `forgetAppKey()` with the same name and connect the new key.
+- After your team started over with new keys, connect the same key again and don't forget it. It may be the only one left that opens the older submissions, and it can't be recovered.
 
 ## Framework packages
 
