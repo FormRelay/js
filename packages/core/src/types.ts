@@ -9,7 +9,25 @@ export interface FormSchema {
   validationSchema: JsonSchema;
   honeypotField: string | null;
   botProtection: BotProtection | null;
+  encryption?: FormEncryption | null;
   submitUrl: string;
+}
+
+/** Set when the form takes submissions that are locked in the browser. */
+export interface FormEncryption {
+  mode: "optional" | "required";
+  key: EncryptionKey | null;
+  /** Signed statements that lead from the team's signing keys to `key`. */
+  statements?: string[];
+}
+
+/** A public P-256 key (JWK). `kid` is its RFC 7638 thumbprint. */
+export interface EncryptionKey {
+  kid: string;
+  kty: "EC";
+  crv: "P-256";
+  x: string;
+  y: string;
 }
 
 export interface FormField {

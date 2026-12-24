@@ -4,6 +4,7 @@ import type { SubmitConfig, SubmitResult } from "./submit";
 import { createFetchAdapter } from "./http/fetch";
 import { createSchemaFetcher } from "./schema";
 import { submitForm } from "./submit";
+import { EncryptionError } from "./errors";
 import { API_BASE_URL } from "./constants";
 
 export interface FormClientOptions {
@@ -11,6 +12,12 @@ export interface FormClientOptions {
   httpClient?: HttpAdapter;
   botProtection?: BotProtection;
   honeypotField?: string;
+  /**
+   * The fingerprint of your team's key, from the form's setup page. With it,
+   * the form only ever sends submissions that your team alone can read: the
+   * key has to be signed by your team, and nothing is sent unencrypted.
+   */
+  encryptionPin?: string;
 }
 
 export interface FormClient {
@@ -25,6 +32,10 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
     ? createSchemaFetcher(formId, API_BASE_URL, options.publicKey, httpClient)
     : null;
 
+  if (options.encryptionPin && !options.publicKey) {
+    throw new Error("encryptionPin needs a publicKey, to load the form's encryption key");
+  }
+
   let cachedSchema: FormSchema | null = null;
 
   function getSubmitConfig(): FormSchema | SubmitConfig {
@@ -35,6 +46,17 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
       honeypotField: options.honeypotField,
       botProtection: options.botProtection,
     };
+  }
+
+  /**
+   * Loaded on demand, so forms without encryption don't pay for it. `_locale`
+   * stays readable: the server needs it to answer in the visitor's language.
+   */
+  async function lockSubmission({ _locale, ...fields }: Record<string, unknown>) {
+    const { lockFields } = await import("./encryption");
+    const block = await lockFields(fields, formId, cachedSchema?.encryption, options.encryptionPin);
+
+    return { _encrypted: block, ...(_locale === undefined ? {} : { _locale }) };
   }
 
   return {
@@ -50,7 +72,31 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
       if (!cachedSchema && fetchSchema) {
         cachedSchema = await fetchSchema();
       }
-      return submitForm(data, getSubmitConfig(), httpClient, submitOptions);
+
+      let fields = data;
+
+      if (cachedSchema?.encryption || options.encryptionPin) {
+        try {
+          fields = await lockSubmission(data);
+        } catch (error) {
+          return {
+            success: false,
+            error: new EncryptionError(error instanceof Error ? error.message : String(error)),
+          };
+        }
+      }
+
+      const result = await submitForm(fields, getSubmitConfig(), httpClient, submitOptions);
+
+      // The key changed since the schema was loaded: load it again next time.
+      if (
+        !result.success &&
+        /#(unknown-encryption-key|encryption-required)$/.test(result.error.type)
+      ) {
+        cachedSchema = null;
+      }
+
+      return result;
     },
   };
 }

@@ -1,6 +1,6 @@
 import type { HttpAdapter } from "./http/types";
 import { parseJsonSafe } from "./http/parse-json";
-import type { BotProtection, FormField, FormSchema } from "./types";
+import type { BotProtection, FormEncryption, FormField, FormSchema } from "./types";
 import { FormRelayError, parseErrorResponse } from "./errors";
 
 interface SchemaCache {
@@ -19,6 +19,7 @@ interface RawSchemaResponse {
     validation_schema: Record<string, unknown>;
     honeypot_field: string | null;
     bot_protection: { type: string; site_key: string } | null;
+    encryption?: FormEncryption | null;
     submit_url: string;
   };
 }
@@ -103,6 +104,7 @@ function transformSchema(raw: RawSchemaResponse["data"]): FormSchema {
           siteKey: raw.bot_protection.site_key,
         }
       : null,
+    encryption: raw.encryption ?? null,
     submitUrl: raw.submit_url,
   };
 }

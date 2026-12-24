@@ -1,4 +1,6 @@
+import { compactDecrypt, importJWK } from "jose";
 import { describe, expect, test, vi } from "vitest";
+import vectors from "../test-vectors/encryption.json";
 import { createForm } from "./client";
 import type { HttpAdapter, HttpResponse } from "./http/types";
 
@@ -182,5 +184,112 @@ describe("createForm", () => {
       },
       expect.any(Object),
     );
+  });
+
+  describe("with encryption", () => {
+    const encryptedSchema = {
+      data: {
+        ...SCHEMA_RESPONSE.data,
+        id: vectors.form,
+        encryption: {
+          mode: "required",
+          key: { kid: vectors.form_key.kid, ...vectors.form_key.public },
+          statements: vectors.statements,
+        },
+      },
+    };
+
+    function clientWith(schema: unknown, post?: { status: number; body: unknown }): HttpAdapter {
+      const client = createMockHttpClient();
+      client.get = vi.fn(async () => ({
+        status: 200,
+        headers: { get: () => null },
+        json: () => Promise.resolve(schema),
+      }));
+      if (post) {
+        client.post = vi.fn(async () => ({
+          status: post.status,
+          headers: { get: () => null },
+          json: () => Promise.resolve(post.body),
+        }));
+      }
+      return client;
+    }
+
+    test("sends the fields locked, next to the fields that the server needs", async () => {
+      const client = clientWith(encryptedSchema);
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin: vectors.signing_keys[0].kid,
+      });
+
+      const result = await form.submit(
+        { email: "zoe@example.com", _locale: "nl" },
+        { botToken: "token" },
+      );
+
+      expect(result.success).toBe(true);
+      const body = vi.mocked(client.post).mock.calls[0][1] as Record<string, string>;
+      expect(Object.keys(body).sort()).toEqual([
+        "_encrypted",
+        "_hp_phone",
+        "_locale",
+        "cf-turnstile-response",
+      ]);
+      expect(JSON.stringify(body)).not.toContain("zoe@example.com");
+
+      const { plaintext } = await compactDecrypt(
+        body._encrypted,
+        await importJWK(vectors.form_key.private, "ECDH-ES"),
+      );
+      expect(JSON.parse(new TextDecoder().decode(plaintext)).fields).toEqual({
+        email: "zoe@example.com",
+      });
+    });
+
+    test.each([
+      ["the server says the form is not encrypted", SCHEMA_RESPONSE, vectors.signing_keys[0].kid],
+      ["the key is not signed by the pinned key", encryptedSchema, "another-pin"],
+    ])("sends nothing when %s", async (_, schema, encryptionPin) => {
+      const client = clientWith(schema);
+      const form = createForm(vectors.form, {
+        publicKey: "pk_fr_test",
+        httpClient: client,
+        encryptionPin,
+      });
+
+      const result = await form.submit({ email: "zoe@example.com" });
+
+      expect(result).toMatchObject({ success: false, error: { name: "EncryptionError" } });
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("sends nothing when the form has no usable key, also without a pin", async () => {
+      const client = clientWith({
+        data: { ...encryptedSchema.data, encryption: { mode: "optional", key: null } },
+      });
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      expect((await form.submit({ email: "zoe@example.com" })).success).toBe(false);
+      expect(client.post).not.toHaveBeenCalled();
+    });
+
+    test("loads the key again after the server refused it", async () => {
+      const client = clientWith(encryptedSchema, {
+        status: 422,
+        body: { type: "https://formrelay.app/docs/api-errors#unknown-encryption-key" },
+      });
+      const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
+
+      await form.submit({ email: "zoe@example.com" });
+      await form.submit({ email: "zoe@example.com" });
+
+      expect(client.get).toHaveBeenCalledTimes(2);
+    });
+
+    test("needs a public key to use a pin", () => {
+      expect(() => createForm(vectors.form, { encryptionPin: "pin" })).toThrow("publicKey");
+    });
   });
 });
