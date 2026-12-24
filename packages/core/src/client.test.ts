@@ -314,6 +314,7 @@ describe("createForm", () => {
       const form = createForm(vectors.form, { publicKey: "pk_fr_test", httpClient: client });
 
       expect((await form.submit({ photo: new Blob(["x"]) })).success).toBe(false);
+      expect((await form.submit(new FormData() as never)).success).toBe(false);
       expect(client.post).not.toHaveBeenCalled();
     });
 
@@ -328,10 +329,14 @@ describe("createForm", () => {
       await form.submit({ email: "zoe@example.com" });
 
       expect(client.get).toHaveBeenCalledTimes(2);
+      // Without a cache mode: Cloudflare Workers throws on "default".
+      expect(vi.mocked(client.get).mock.calls[0][1]).toStrictEqual({
+        headers: { "X-Form-Public-Key": "pk_fr_test" },
+      });
       // Past every cache: one of them may have handed out the outdated schema.
       expect(vi.mocked(client.get).mock.calls[1][1]).toEqual({
         headers: { "X-Form-Public-Key": "pk_fr_test" },
-        cache: "reload",
+        cache: "no-store",
       });
     });
 

@@ -16,9 +16,11 @@ export default defineNuxtModule<ModuleOptions>({
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url);
 
+    const existing = nuxt.options.runtimeConfig.public.formrelay as ModuleOptions | undefined;
+
     nuxt.options.runtimeConfig.public.formrelay = {
       publicKey: options.publicKey,
-      encryptionPin: options.encryptionPin,
+      encryptionPin: options.encryptionPin ?? existing?.encryptionPin,
     };
 
     if (options.secretKey) {

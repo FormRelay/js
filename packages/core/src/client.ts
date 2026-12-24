@@ -32,7 +32,8 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
     ? createSchemaFetcher(formId, API_BASE_URL, options.publicKey, httpClient)
     : null;
 
-  // An empty one, from a build variable that is not set, must not mean "no pin".
+  // An empty one must not mean "no pin". One that is undefined, like most build
+  // variables that are not set, cannot be told apart from none: see the README.
   if (options.encryptionPin !== undefined && !/^[\w-]{43}$/.test(options.encryptionPin)) {
     throw new Error("encryptionPin is not a key fingerprint: copy it from the form's setup page");
   }

@@ -91,10 +91,14 @@ async function readStatement(statement: string, signer: string): Promise<JWTPayl
   }
 }
 
-/** JSON would turn a file into {}, and nobody would know it got lost. */
+/** JSON would turn these into {}, and nobody would know what got lost. */
 function refuseFiles(_: string, value: unknown): unknown {
   if (value instanceof Blob) {
     throw new Error("Files cannot be sent with an encrypted form.");
+  }
+
+  if (value instanceof FormData) {
+    throw new Error("Pass the fields as an object: FormData cannot be encrypted.");
   }
 
   return value;

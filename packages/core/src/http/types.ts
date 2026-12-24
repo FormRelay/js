@@ -5,8 +5,8 @@ export interface HttpAdapter {
 
 export interface RequestOptions {
   headers: Record<string, string>;
-  /** As in `fetch`: "reload" skips every cache on the way. */
-  cache?: "default" | "reload";
+  /** As in `fetch`: skips every cache on the way. */
+  cache?: "no-store";
 }
 
 export interface HttpResponse {

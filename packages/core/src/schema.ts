@@ -63,7 +63,11 @@ export function createSchemaFetcher(
       headers["If-Modified-Since"] = cache.lastModified;
     }
 
-    const response = await httpClient.get(url, { headers, cache: fresh ? "reload" : "default" });
+    // "no-store" or nothing: Cloudflare Workers refuses "default" and "reload".
+    const response = await httpClient.get(url, {
+      headers,
+      ...(fresh ? { cache: "no-store" as const } : {}),
+    });
 
     if (response.status === 304 && cache) {
       return cache.schema;
