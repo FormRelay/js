@@ -9,6 +9,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     publicKey: options.publicKey,
     botProtection: options.botProtection,
     honeypotField: options.honeypotField,
+    encryptionPin: options.encryptionPin,
   });
 
   const schema = ref<FormSchema | null>(null);
