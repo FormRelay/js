@@ -473,10 +473,7 @@ describe("useFormRelay", () => {
     values.email = "john@example.com";
     await submit();
 
-    expect(mockSubmit).toHaveBeenCalledWith(
-      { email: "john@example.com" },
-      {},
-    );
+    expect(mockSubmit).toHaveBeenCalledWith({ email: "john@example.com" }, {});
     expect(submitted.value).toBe(true);
   });
 
