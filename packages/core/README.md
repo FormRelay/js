@@ -34,6 +34,7 @@ if (result.success) {
 | `@formrelay/core/turnstile`    | Cloudflare Turnstile widget loader                     |
 | `@formrelay/core/recaptcha-v2` | Google reCAPTCHA v2 widget loader                      |
 | `@formrelay/core/recaptcha-v3` | Google reCAPTCHA v3 widget loader                      |
+| `@formrelay/core/encryption`   | Open encrypted submissions in your own app             |
 
 All entrypoints are tree-shakeable — unused code is never bundled.
 
@@ -69,22 +70,30 @@ const appKey = await getAppKey();
 ```
 
 1. Show `JSON.stringify(appKey.publicKey)` once. A teammate pastes it in FormRelay under Settings, Encryption, "Connect an app", and picks the forms.
-2. Let your server fetch the submissions and the form's keys from the REST API with a personal access token, and pass them on. The token stays on your server, which can't read either of them:
-   - `GET /v1/forms/{form}/submissions`
-   - `GET /v1/forms/{form}/keys?app={appKey.id}`
+2. Let your server fetch the submissions and the form's keys from the REST API with a personal access token, and pass them on. The token stays on your server, which only ever handles locked data:
+   - `GET https://formrelay.app/api/v1/forms/{form}/submissions`
+   - `GET https://formrelay.app/api/v1/forms/{form}/keys?app={appKey.id}`
 3. Open them in the browser:
 
 ```ts
 for (const submission of submissions) {
-  const fields = submission.encrypted_payload
-    ? await openSubmission(submission, formKeys, appKey)
-    : { ...submission.data, ...submission.additional_data };
+  try {
+    const fields = submission.encrypted_payload
+      ? await openSubmission(submission, formKeys, appKey)
+      : { ...submission.data, ...submission.additional_data };
+  } catch (error) {
+    // Show that this one can't be opened, and go on with the rest.
+  }
 }
 ```
 
-`openSubmission()` throws a `MissingKeyError` when this browser was not given the key. The fields are what the visitor sent and FormRelay could not check them, so treat them as input from a stranger.
+`openSubmission()` throws a `MissingKeyError` when this browser was not given the key, and another error when nobody can open the submission. Always catch that: anyone can send your form something unreadable. The fields are what the visitor sent and FormRelay could not check them, so treat them as input from a stranger.
 
-`getAppKey()` keeps the key in IndexedDB, where nothing can read it, but any script on your page can use it. Clearing the site's data removes it. Then connect the new one: no submissions are lost, as long as your team still has access in FormRelay.
+`getAppKey()` keeps the key in IndexedDB, where no script can read it, but any script on your page can use it. So this protects what is stored on your server and in its backups, not against someone who takes over the server and changes the page.
+
+- People who share a browser each need their own key: pass a name, as in `getAppKey("user-" + user.id)`. Without it, the next person uses the key of the one before.
+- Clearing the site's data removes the key, and Safari may do that after a week without a visit. Then connect the new one: no submissions are lost, as long as your team still has access in FormRelay.
+- After your team removed the app, call `forgetAppKey()` and connect the new key. FormRelay does not take a removed one again.
 
 ## Framework packages
 

@@ -1,8 +1,8 @@
 import "fake-indexeddb/auto";
-import { CompactEncrypt, importJWK } from "jose";
-import { describe, expect, test } from "vitest";
+import { CompactEncrypt, calculateJwkThumbprint, importJWK } from "jose";
+import { describe, expect, test, vi } from "vitest";
 import vectors from "../../test-vectors/encryption.json";
-import { MissingKeyError, createAppKey, getAppKey, openSubmission } from "./app";
+import { MissingKeyError, createAppKey, forgetAppKey, getAppKey, openSubmission } from "./app";
 import { lockFields } from "./index";
 
 const submission = { form_id: vectors.form, encrypted_payload: vectors.submission };
@@ -71,6 +71,44 @@ describe("openSubmission", () => {
       openSubmission({ ...submission, encrypted_payload: block }, formKeys, await appKey()),
     ).rejects.toThrow("can't read");
   });
+
+  test.each([
+    ["fields that are a list", [], "can't read"],
+    [
+      "more fields than a form has",
+      Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [i, ""])),
+      "more than a form can",
+    ],
+    ["fields nested too deep", { a: JSON.parse("[".repeat(20) + "]".repeat(20)) }, "more than"],
+  ])("refuses %s", async (_, fields, message) => {
+    const block = await lock({ v: 1, fields }, vectors.form_key, "formrelay-submission+jwe");
+
+    await expect(
+      openSubmission({ ...submission, encrypted_payload: block }, formKeys, await appKey()),
+    ).rejects.toThrow(message);
+  });
+
+  test("refuses a block that is not locked the way FormRelay does", async () => {
+    const block = await new CompactEncrypt(new TextEncoder().encode('{"v":1,"fields":{}}'))
+      .setProtectedHeader({
+        alg: "ECDH-ES+A256KW",
+        enc: "A256GCM",
+        typ: "formrelay-submission+jwe",
+        form: vectors.form,
+        kid: vectors.form_key.kid,
+      })
+      .encrypt(await importJWK(vectors.form_key.public, "ECDH-ES+A256KW"));
+
+    await expect(
+      openSubmission({ ...submission, encrypted_payload: block }, formKeys, await appKey()),
+    ).rejects.toThrow("not allowed");
+  });
+
+  test("says so when the submission is not encrypted", async () => {
+    await expect(
+      openSubmission({ ...submission, encrypted_payload: null }, formKeys, await appKey()),
+    ).rejects.toThrow("not encrypted");
+  });
 });
 
 describe("getAppKey", () => {
@@ -79,6 +117,7 @@ describe("getAppKey", () => {
 
     expect((await getAppKey("bo")).id).toBe(key.id);
     expect((await getAppKey("sam")).id).not.toBe(key.id);
+    expect(key.id).toBe(await calculateJwkThumbprint(key.publicKey));
     expect(key.publicKey).not.toHaveProperty("d");
     await expect(crypto.subtle.exportKey("jwk", key.privateKey)).rejects.toThrow();
   });
@@ -87,5 +126,22 @@ describe("getAppKey", () => {
     const [one, other] = await Promise.all([getAppKey("tabs"), getAppKey("tabs")]);
 
     expect(one.id).toBe(other.id);
+  });
+
+  test("makes a new key once this one is forgotten", async () => {
+    const key = await getAppKey("removed");
+    await forgetAppKey("removed");
+
+    expect((await getAppKey("removed")).id).not.toBe(key.id);
+  });
+
+  test("asks the browser to keep the key, also when it refused before", async () => {
+    const persist = vi.fn().mockResolvedValue(false);
+    vi.stubGlobal("navigator", { storage: { persist } });
+    await getAppKey("kept");
+    await getAppKey("kept");
+    vi.unstubAllGlobals();
+
+    expect(persist).toHaveBeenCalledTimes(2);
   });
 });

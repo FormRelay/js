@@ -13,7 +13,7 @@ import type { JWK } from "jose";
  * forms.
  */
 export interface AppKey {
-  /** What FormRelay calls this key: the `app` in `GET /forms/{form}/keys`. */
+  /** What FormRelay calls this key: the `app` in `GET /api/v1/forms/{form}/keys`. */
   id: string;
   /** What the team enters where it connects the app. */
   publicKey: JWK;
@@ -21,17 +21,22 @@ export interface AppKey {
   privateKey: CryptoKey;
 }
 
-/** One of the form's keys, as `GET /forms/{form}/keys` returns it. */
+/** One of the form's keys, as `GET /api/v1/forms/{form}/keys` returns it. */
 export interface LockedFormKey {
   kid: string;
   wrapped_key: string;
 }
 
-/** An encrypted submission, as `GET /forms/{form}/submissions` returns it. */
+/** A submission, as `GET /api/v1/forms/{form}/submissions` returns it. */
 export interface LockedSubmission {
   form_id: string;
-  encrypted_payload: string;
+  /** Null when it is not encrypted. */
+  encrypted_payload: string | null;
 }
+
+/** What a form can hold is far below this. More is made to break your page. */
+const maxFields = 1000;
+const maxDepth = 10;
 
 /**
  * The team did not give this app the key that the submission is locked with.
@@ -63,6 +68,10 @@ export async function createAppKey(): Promise<AppKey> {
  * the submissions are not lost.
  */
 export async function getAppKey(name = "default"): Promise<AppKey> {
+  // Else the browser may clear it when space runs out. Asked every time, as a
+  // browser can refuse a site that is still new to it.
+  navigator.storage?.persist?.().catch(() => undefined);
+
   const saved = await withStore<AppKey | undefined>("readonly", (store) => store.get(name));
   if (saved) return saved;
 
@@ -77,21 +86,35 @@ export async function getAppKey(name = "default"): Promise<AppKey> {
     throw error;
   }
 
-  // Else the browser may clear it when space runs out.
-  navigator.storage?.persist?.().catch(() => undefined);
-
   return created;
+}
+
+/**
+ * Forget this browser's key, such as when someone signs out for good. The next
+ * `getAppKey()` makes a new one. You need that after the team removed the
+ * app: FormRelay does not take a removed key again.
+ */
+export async function forgetAppKey(name = "default"): Promise<void> {
+  await withStore("readwrite", (store) => store.delete(name));
 }
 
 /**
  * The fields as the visitor sent them. FormRelay could not check them, so
  * treat them as input from a stranger.
+ *
+ * Throws a `MissingKeyError` without the key, and another error when nobody
+ * can open it. Anyone can send your form such a submission, so catch errors
+ * for each one.
  */
 export async function openSubmission(
   { form_id: form, encrypted_payload: block }: LockedSubmission,
   formKeys: LockedFormKey[],
   { privateKey }: Pick<AppKey, "privateKey">,
 ): Promise<Record<string, unknown>> {
+  if (block === null) {
+    throw new Error("This submission is not encrypted: its fields are in `data`.");
+  }
+
   const { kid } = decodeProtectedHeader(block);
   const formKey = formKeys.find((key) => key.kid === kid);
 
@@ -107,7 +130,23 @@ export async function openSubmission(
     throw new Error("This version can't read the submission.");
   }
 
+  if (Object.keys(fields).length > maxFields || isTooDeep(fields)) {
+    throw new Error("This submission holds more than a form can.");
+  }
+
   return fields as Record<string, unknown>;
+}
+
+function isTooDeep(value: unknown): boolean {
+  let level = [value];
+
+  for (let depth = 0; depth < maxDepth; depth++) {
+    level = level.flatMap((item) =>
+      typeof item === "object" && item !== null ? Object.values(item) : [],
+    );
+  }
+
+  return level.length > 0;
 }
 
 /**
