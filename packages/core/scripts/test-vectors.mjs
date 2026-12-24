@@ -39,6 +39,7 @@ const oldSigner = await pair("ES256");
 const signer = await pair("ES256");
 const formKey = await pair("ECDH-ES");
 const teamEncryptionKey = await pair("ECDH-ES");
+const appKey = await pair("ECDH-ES");
 const fields = { naam: "Zoë de Vries", kinderen: ["Bo", "Sam"], akkoord: true, opmerking: "👋" };
 
 const json = new TextEncoder().encode(JSON.stringify({ v: 1, fields }));
@@ -55,6 +56,20 @@ const submission = await new CompactEncrypt(contents)
   })
   .encrypt(await importJWK(formKey.public, "ECDH-ES"));
 
+// What an app gets from GET /forms/{form}/keys: the form's private key, locked
+// to the app's own.
+const formKeyCopy = await new CompactEncrypt(
+  new TextEncoder().encode(JSON.stringify(formKey.private)),
+)
+  .setProtectedHeader({
+    alg: "ECDH-ES",
+    enc: "A256GCM",
+    typ: "formrelay-key+jwe",
+    form,
+    kid: appKey.kid,
+  })
+  .encrypt(await importJWK(appKey.public, "ECDH-ES"));
+
 await writeFile(
   new URL("../test-vectors/encryption.json", import.meta.url),
   `${JSON.stringify(
@@ -63,6 +78,8 @@ await writeFile(
       team,
       signing_keys: [oldSigner, signer],
       form_key: formKey,
+      app_key: appKey,
+      form_key_copy: { kid: formKey.kid, wrapped_key: formKeyCopy },
       statements: [
         await sign(oldSigner, {
           type: "team-key",

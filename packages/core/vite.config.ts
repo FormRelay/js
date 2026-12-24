@@ -5,6 +5,7 @@ export default defineConfig({
     entry: {
       index: "src/index.ts",
       validation: "src/validation/index.ts",
+      encryption: "src/encryption/app.ts",
       turnstile: "src/bot-protection/turnstile.ts",
       "recaptcha-v2": "src/bot-protection/recaptcha-v2.ts",
       "recaptcha-v3": "src/bot-protection/recaptcha-v3.ts",
