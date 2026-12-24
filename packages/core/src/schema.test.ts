@@ -39,10 +39,7 @@ const RAW_SCHEMA_RESPONSE = {
         type: "select",
         is_required: false,
         html_input_type: "select",
-        options: [
-          { label: "General", value: "general" },
-          { label: "Support", value: "support" },
-        ],
+        options: ["General", "Support"],
         help_text: null,
         order: 1,
         column_span: 1,
@@ -120,8 +117,8 @@ describe("createSchemaFetcher", () => {
       columnSpan: 2,
     });
     expect(schema.fields[1]!.options).toEqual([
-      { label: "General", value: "general" },
-      { label: "Support", value: "support" },
+      { label: "General", value: "General" },
+      { label: "Support", value: "Support" },
     ]);
     expect(schema.validationSchema).toEqual(RAW_SCHEMA_RESPONSE.data.validation_schema);
   });

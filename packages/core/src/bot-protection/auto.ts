@@ -22,6 +22,9 @@ export function runTokenLoop(
         if (!stopped) {
           onToken(token);
         }
+        if (!stopped) {
+          await Promise.race([widget.untilStale?.(), abortPromise]);
+        }
       } catch (error) {
         if (!stopped) {
           onError?.(error);

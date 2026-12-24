@@ -299,6 +299,22 @@ describe("useFormRelay", () => {
     expect(onError).toHaveBeenCalledWith(error);
   });
 
+  test("tells onError when nothing could be sent", async () => {
+    mockSubmit.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const onError = vi.fn();
+    const { submit, submitting, submitted } = useFormRelay({
+      formId: "01abc",
+      publicKey: "pk_fr_test",
+      initialSchema: mockSchema,
+      onError,
+    });
+
+    await submit();
+
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ detail: "Failed to fetch" }));
+    expect([submitting.value, submitted.value]).toEqual([false, false]);
+  });
+
   test("submit sets submitting during request", async () => {
     let resolveSubmit: (v: any) => void;
     mockSubmit.mockReturnValueOnce(
@@ -709,6 +725,30 @@ describe("auto bot protection", () => {
 
     expect(result.canSubmit.value).toBe(false);
     expect(mockBotWidget.reset).toHaveBeenCalled();
+  });
+
+  test("asks for a new token after a refusal, as one works once", async () => {
+    const { runTokenLoop } = await import("@formrelay/core/bot-protection");
+    vi.mocked(runTokenLoop).mockImplementation((_widget, onToken) => {
+      onToken("auto-token");
+      return mockTokenLoopHandle;
+    });
+    mockSubmit.mockResolvedValueOnce({
+      success: false,
+      error: { type: "", title: "Error", status: 422, detail: "fail" },
+    });
+    const { result } = mountComposable({
+      formId: "01abc",
+      publicKey: "pk_fr_test",
+      initialSchema: mockSchemaWithBot,
+      botProtectionContainer: ref(document.createElement("div")),
+    });
+    await flushPromises();
+
+    await result.submit();
+
+    expect(result.canSubmit.value).toBe(false);
+    expect(mockBotWidget.reset).toHaveBeenCalledOnce();
   });
 
   test("reinitializes widget and token loop when container ref changes", async () => {

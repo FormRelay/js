@@ -1,5 +1,10 @@
 export interface BotProtectionWidget {
   getToken(): Promise<string>;
+  /**
+   * For a widget that has a new token at every call: resolves when the last
+   * one is about to expire, or was used and the widget is reset.
+   */
+  untilStale?(): Promise<void>;
   reset(): void;
   remove(): void;
 }
