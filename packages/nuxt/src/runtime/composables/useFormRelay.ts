@@ -76,6 +76,7 @@ export async function useFormRelay(options: Partial<UseFormRelayOptions> & { for
       botProtectionContainer: options.botProtectionContainer,
       botProtection: options.botProtection,
       honeypotField: options.honeypotField,
+      encryptionPin: options.encryptionPin,
       validate: options.validate,
       onSuccess: options.onSuccess,
       onError: options.onError,
