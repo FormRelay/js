@@ -1,5 +1,21 @@
 # @formrelay/vue
 
+## 0.4.0
+
+### Minor Changes
+
+- 453c7db: Support end-to-end encrypted forms. When the form has encryption on, `submit()` locks the fields in the browser so only your team can read them. The code for it is loaded on demand.
+
+  New optional `encryptionPin` option on `createForm`, `useFormRelay`, the `<FormRelay>` component and the Nuxt module: the form's key has to be signed by your team, and no field is sent unencrypted. When encrypting is not possible, nothing is sent: `submit()` of `createForm` returns the new `EncryptionError`, and Vue and Nuxt pass it to `onError`.
+
+### Patch Changes
+
+- 970010c: Fixes for forms you render yourself: the options of a select field have a label and a value, `useFormRelay` calls `onError` when nothing could be sent, a refused submission gets a new bot protection token (when the package loads the widget, with `botProtectionContainer`), and reCAPTCHA v3 asks for a token once in two minutes instead of without a pause.
+- Updated dependencies [453c7db]
+- Updated dependencies [970010c]
+- Updated dependencies [200239d]
+  - @formrelay/core@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
