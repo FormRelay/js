@@ -1,5 +1,21 @@
 # @formrelay/nuxt
 
+## 0.5.0
+
+### Minor Changes
+
+- af806a9: Support forms that encrypt only some of their fields. The whole submission is still locked in the visitor's browser, and the fields that are not encrypted are sent as usual too. With an `encryptionPin`, name the fields that may be sent unencrypted in the new `unencryptedFields` option; without it, nothing of a pinned form is sent unencrypted. With a pin, `_locale` is locked as well, unless it is in that list: add it there when your site sends it.
+- f25a1c6: A filled-in honeypot field is refused with a `HoneypotError`, and nothing is sent. Until now the package emptied the field first, so bots got through. With an `encryptionPin`, pass the field's name as `honeypotField` for this. Requests now stop after 30 seconds, or after the new `timeout` option.
+
+### Patch Changes
+
+- ace65d5: Keep what a visitor typed before the form's schema has loaded, for pages that write their own inputs.
+- Updated dependencies [af806a9]
+- Updated dependencies [f25a1c6]
+- Updated dependencies [ace65d5]
+  - @formrelay/core@0.5.0
+  - @formrelay/vue@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
