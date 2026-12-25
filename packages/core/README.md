@@ -40,7 +40,7 @@ All entrypoints are tree-shakeable — unused code is never bundled.
 
 ## Encrypted forms
 
-When a form has end-to-end encryption on, the fields are locked in the visitor's browser and only your team can read them. This works by itself, as long as you pass a `publicKey`. The code for it is only loaded for encrypted forms.
+When a form has end-to-end encryption on, the fields are locked in the visitor's browser and only your team can read them. A form can also encrypt only some of its fields. This works by itself, as long as you pass a `publicKey`. The code for it is only loaded for encrypted forms.
 
 Pass `encryptionPin` (from the form's setup page) to be sure of it:
 
@@ -51,13 +51,32 @@ const form = createForm("your-form-id", {
 });
 ```
 
-With a pin, the key has to be signed by your team, and no field is ever sent unencrypted. When that is not possible, `submit()` returns an `EncryptionError` and sends nothing. The pin keeps working when your team changes its keys. When you changed them because one leaked, put the new pin in your site too.
+With a pin, the key has to be signed by your team, and no field is sent unencrypted, except those you list yourself (see below). When that is not possible, `submit()` returns an `EncryptionError` and sends nothing. The pin keeps working when your team changes its keys. When you changed them because one leaked, put the new pin in your site too.
 
 A pin that is `undefined` is no pin. When it comes from a build variable, add `?? ""`, so that a variable you forgot to set is an error: `encryptionPin: import.meta.env.VITE_FORMRELAY_PIN ?? ""`.
 
 Without a pin, FormRelay decides whether the form is encrypted and with which key. A page that was open before you switched encryption on, or opened within a minute after, keeps sending unencrypted until it is reloaded or refused. A form that requires encryption refuses those submissions; one that has it as optional stores them.
 
 Three things stay readable next to the locked fields, because FormRelay needs them to answer: a language code in `_locale`, the empty honeypot field and the bot protection token. Files can't be sent with an encrypted form.
+
+### Encrypt only some fields
+
+Which fields a form encrypts is set in FormRelay. The package locks the whole submission, and sends the fields that are not encrypted as usual too, for FormRelay to use. Without a pin, it follows what FormRelay says. With a pin it doesn't take FormRelay's word for it: name the fields that may be sent unencrypted in your own code.
+
+```ts
+const form = createForm("your-form-id", {
+  publicKey: "pk_fr_...",
+  encryptionPin: "...",
+  unencryptedFields: ["name", "email"],
+});
+```
+
+- **Write the inputs yourself**, with your own labels and names. When you build them from the schema, a server that lies could put the label "Social security number" on the field `name`, which may be sent unencrypted.
+- **Take a field out of the list when you encrypt it in FormRelay later.** A field that FormRelay says is encrypted is not sent unencrypted, but the pin is there for when FormRelay's word is wrong.
+- When a submission has a field that is not in the list and not encrypted in FormRelay either, nothing of it is sent unencrypted, and the console names the field. No submission is lost, but FormRelay can't use its fields in notifications, search or conditions.
+- When the form encrypts all fields, the list does nothing.
+
+FormRelay sees the names of the fields that a form encrypts. It never sees what is in them.
 
 ## Open submissions in your own app
 
@@ -87,6 +106,8 @@ for (const submission of submissions) {
 }
 ```
 
+When the form encrypts only some fields, `openSubmission()` still returns all of them, as the visitor sent them. It doesn't use the readable ones in `data`, which someone could have changed.
+
 `openSubmission()` throws a `MissingKeyError` when this browser was not given the key, and another error when nobody can open the submission. Always catch that: anyone can send your form something unreadable. The fields are what the visitor sent and FormRelay could not check them, so treat them as input from a stranger.
 
 `getAppKey()` keeps the key in IndexedDB, where no script can read it, but any script on your page can use it. So this protects what is stored on your server and in its backups, not against someone who takes over the server and changes the page.
@@ -95,6 +116,8 @@ for (const submission of submissions) {
 - Clearing the site's data removes the key, and Safari may do that after a week without a visit. Then connect the new one: no submissions are lost, as long as your team still has access in FormRelay.
 - After your team removed the app, FormRelay does not take its key again. Call `forgetAppKey()` with the same name and connect the new key.
 - After your team started over with new keys, connect the same key again and don't forget it. It may be the only one left that opens the older submissions, and it can't be recovered.
+
+A recovery kit is made in FormRelay only. Your app can't make or show one, as it never has the keys that a kit opens. It doesn't need one either: when an app loses its key, connect a new one.
 
 ## Framework packages
 
