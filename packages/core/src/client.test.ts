@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import vectors from "../test-vectors/encryption.json";
 import { createForm } from "./client";
 import type { FormClientOptions } from "./client";
-import type { HttpAdapter, HttpResponse } from "./http/types";
+import type { HttpAdapter, HttpResponse, RequestOptions } from "./http/types";
 
 const SCHEMA_RESPONSE = {
   data: {
@@ -103,8 +103,68 @@ describe("createForm", () => {
         _hp_phone: "",
         "cf-turnstile-response": "turnstile-token",
       },
-      { headers: {} },
+      { headers: {}, signal: expect.any(AbortSignal) },
     );
+  });
+
+  test("sends nothing when the honeypot is filled in", async () => {
+    const client = createMockHttpClient();
+    const withSchema = createForm("01abc", { publicKey: "pk_fr_test", httpClient: client });
+    const without = createForm("01abc", { honeypotField: "_hp_phone", httpClient: client });
+
+    for (const form of [withSchema, without]) {
+      const result = await form.submit({ email: "test@example.com", _hp_phone: "555" });
+
+      expect(result).toMatchObject({ success: false, error: { name: "HoneypotError" } });
+    }
+
+    expect(client.post).not.toHaveBeenCalled();
+    await withSchema.submit({ email: "test@example.com", _hp_phone: "" });
+    expect(vi.mocked(client.post).mock.calls[0]![1]).toEqual({
+      email: "test@example.com",
+      _hp_phone: "",
+    });
+  });
+
+  test("still sends in a browser without AbortSignal.timeout", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    Object.assign(AbortSignal, { timeout: undefined });
+
+    const result = await createForm("01abc", { httpClient: createMockHttpClient() }).submit({});
+
+    timeout.mockRestore();
+    expect(result.success).toBe(true);
+    expect(AbortSignal.timeout).toBeTypeOf("function");
+  });
+
+  test("gives up on a request that takes too long", async () => {
+    const forever = (options: RequestOptions) =>
+      new Promise<never>((_resolve, reject) => {
+        options.signal!.addEventListener("abort", () => reject(options.signal!.reason));
+      });
+    const client = {
+      get: (_url: string, options: RequestOptions) => forever(options),
+      post: (_url: string, _body: unknown, options: RequestOptions) => forever(options),
+    };
+
+    await expect(
+      createForm("01abc", { publicKey: "pk_fr_test", httpClient: client, timeout: 5 }).getSchema(),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(
+      createForm("01abc", { httpClient: client, timeout: 5 }).submit({}),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+  });
+
+  test("has a time limit unless it is set to 0", async () => {
+    const client = createMockHttpClient();
+
+    await createForm("01abc", { httpClient: client }).submit({});
+    await createForm("01abc", { httpClient: client, timeout: 0 }).submit({});
+
+    expect(vi.mocked(client.post).mock.calls.map(([, , options]) => options)).toEqual([
+      { headers: {}, signal: expect.any(AbortSignal) },
+      { headers: {} },
+    ]);
   });
 
   test("uses hardcoded API base URL", async () => {
@@ -134,7 +194,7 @@ describe("createForm", () => {
     expect(client.post).toHaveBeenCalledWith(
       "https://formrelay.app/api/v1/form/01abc",
       { email: "test@example.com" },
-      { headers: {} },
+      { headers: {}, signal: expect.any(AbortSignal) },
     );
   });
 
@@ -156,7 +216,7 @@ describe("createForm", () => {
         _hp_phone: "",
         "cf-turnstile-response": "token-123",
       },
-      { headers: {} },
+      { headers: {}, signal: expect.any(AbortSignal) },
     );
   });
 
@@ -336,10 +396,12 @@ describe("createForm", () => {
         // Without a cache mode: Cloudflare Workers throws on "default".
         expect(vi.mocked(client.get).mock.calls[0][1]).toStrictEqual({
           headers: { "X-Form-Public-Key": "pk_fr_test" },
+          signal: expect.any(AbortSignal),
         });
         // Past every cache: one of them may have handed out the outdated schema.
         expect(vi.mocked(client.get).mock.calls[1][1]).toEqual({
           headers: { "X-Form-Public-Key": "pk_fr_test" },
+          signal: expect.any(AbortSignal),
           cache: "no-store",
         });
       },
@@ -440,6 +502,22 @@ describe("createForm", () => {
           readable: { email: "zoe@example.com", _hp_phone: "" },
           locked: { v: 1, fields: { ...everything, _locale: "nl" } },
         });
+      });
+
+      test("lets the website say which field is the honeypot, not the server", async () => {
+        const data = { ...everything, _hp_phone: "555" };
+        const client = clientWith({ data: { ...encryptedSchema.data, honeypot_field: "bsn" } });
+        const options = { publicKey: "pk_fr_test", httpClient: client, encryptionPin: pin };
+
+        const own = await createForm(vectors.form, {
+          ...options,
+          honeypotField: "_hp_phone",
+        }).submit(data);
+        expect(own).toMatchObject({ success: false, error: { name: "HoneypotError" } });
+        expect(client.post).not.toHaveBeenCalled();
+
+        await createForm(vectors.form, options).submit(data);
+        expect(client.post).toHaveBeenCalledOnce();
       });
 
       test("goes by the names that JSON gives", async () => {

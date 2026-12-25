@@ -25,6 +25,11 @@ if (result.success) {
 }
 ```
 
+## Bots and slow connections
+
+- **Honeypot.** When the form has one, `submit()` sends the hidden field for you, so your page doesn't need it. It does catch more bots when you add the input yourself: hide it with CSS, give it `tabindex="-1"` and `autocomplete="off"` so that no browser fills it in for a visitor, name it `schema.honeypotField` and pass its value along. When that is filled in, nothing is sent and you get a `HoneypotError`. With an `encryptionPin`, also pass the name as the `honeypotField` option: the package only takes it from your own code then, as a server that lies could name a real field to learn whether it is filled in.
+- **Timeout.** A request stops after 30 seconds. Set `timeout` (in milliseconds) for another limit, or 0 for none. `submit()` then throws a `TimeoutError`, as it throws when there is no connection. With a pin you get an `EncryptionError` when it was the key that didn't load. After a `TimeoutError` the form may have arrived all the same. Browsers without `AbortSignal.timeout`, such as Safari 15, have no limit.
+
 ## Entrypoints
 
 | Import                         | Description                                            |

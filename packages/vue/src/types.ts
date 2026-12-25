@@ -13,6 +13,8 @@ export interface UseFormRelayOptions {
   initialSchema?: FormSchema;
   botProtection?: BotProtection;
   honeypotField?: string;
+  /** How long a request may take, in milliseconds. 30 seconds unless you set it, and 0 for no limit. */
+  timeout?: number;
   /** The fingerprint of your team's key: no field is sent unencrypted. Read once, at setup. */
   encryptionPin?: string;
   /** With a pin, the fields that may be sent unencrypted, for a form that encrypts only some. Read once, at setup. */

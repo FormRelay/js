@@ -28,6 +28,16 @@ export class HoneypotError extends FormRelayError {
   }
 }
 
+/** As the server answers. */
+export function honeypotError(): HoneypotError {
+  return new HoneypotError({
+    type: "https://formrelay.app/docs/api-errors#honeypot-detected",
+    title: "Spam Detected",
+    status: 422,
+    detail: "The honeypot field was filled in, so nothing was sent.",
+  });
+}
+
 export class BotProtectionError extends FormRelayError {
   constructor(options: ErrorOptions) {
     super(options);

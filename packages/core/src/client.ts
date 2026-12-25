@@ -1,10 +1,10 @@
-import type { HttpAdapter } from "./http/types";
+import type { HttpAdapter, RequestOptions } from "./http/types";
 import type { BotProtection, FormEncryption, FormSchema, SubmitOptions } from "./types";
 import type { SubmitConfig, SubmitResult } from "./submit";
 import { createFetchAdapter } from "./http/fetch";
 import { createSchemaFetcher } from "./schema";
 import { submitForm } from "./submit";
-import { EncryptionError } from "./errors";
+import { EncryptionError, honeypotError } from "./errors";
 import { API_BASE_URL } from "./constants";
 
 export interface FormClientOptions {
@@ -12,6 +12,8 @@ export interface FormClientOptions {
   httpClient?: HttpAdapter;
   botProtection?: BotProtection;
   honeypotField?: string;
+  /** How long a request may take, in milliseconds. 30 seconds unless you set it, and 0 for no limit. */
+  timeout?: number;
   /**
    * The fingerprint of your team's key, from the form's setup page. With it,
    * the key has to be signed by your team, and no field is sent unencrypted
@@ -31,8 +33,19 @@ export interface FormClient {
   submit(data: Record<string, unknown>, options?: SubmitOptions): Promise<SubmitResult>;
 }
 
+/** Without a limit in browsers that have no `AbortSignal.timeout`, such as Safari 15. */
+function withTimeout(adapter: HttpAdapter, timeout = 30_000): HttpAdapter {
+  const limited = (options: RequestOptions) =>
+    timeout ? { ...options, signal: AbortSignal.timeout?.(timeout) } : options;
+
+  return {
+    get: (url, options) => adapter.get(url, limited(options)),
+    post: (url, body, options) => adapter.post(url, body, limited(options)),
+  };
+}
+
 export function createForm(formId: string, options: FormClientOptions = {}): FormClient {
-  const httpClient = options.httpClient ?? createFetchAdapter();
+  const httpClient = withTimeout(options.httpClient ?? createFetchAdapter(), options.timeout);
   const pin = options.encryptionPin;
 
   const fetchSchema = options.publicKey
@@ -155,8 +168,18 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
       try {
         schema ??= await loadSchema();
 
+        // Only a bot fills in the trap. With a pin the website has to name it:
+        // the server could name a real field, to learn whether it is filled in.
+        const honeypot = schema ? schema.honeypotField : options.honeypotField;
+        const trap = pin ? options.honeypotField : honeypot;
+        if (trap && data[trap]) return { success: false, error: honeypotError() };
+        if (honeypot && data[honeypot] === "") {
+          const { [honeypot]: _, ...rest } = data;
+          fields = rest;
+        }
+
         if (schema?.encryption || pin) {
-          fields = await lockSubmission(data, schema);
+          fields = await lockSubmission(fields, schema);
         }
       } catch (error) {
         // A form without encryption whose schema does not load.

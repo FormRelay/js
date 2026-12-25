@@ -11,6 +11,7 @@ function createSecretKeyAdapter(secretKey: string): HttpAdapter {
       const response = await fetch(url, {
         method: "GET",
         headers: { ...options.headers, "X-Form-Secret-Key": secretKey },
+        signal: options.signal,
       });
       return {
         status: response.status,
@@ -23,6 +24,7 @@ function createSecretKeyAdapter(secretKey: string): HttpAdapter {
         method: "POST",
         headers: { "Content-Type": "application/json", ...options.headers },
         body: JSON.stringify(body),
+        signal: options.signal,
       });
       return {
         status: response.status,
@@ -60,8 +62,9 @@ export async function useFormRelay(options: Partial<UseFormRelayOptions> & { for
         ? createForm(options.formId, {
             publicKey,
             httpClient: createSecretKeyAdapter(secretKey),
+            timeout: options.timeout,
           })
-        : createForm(options.formId, { publicKey });
+        : createForm(options.formId, { publicKey, timeout: options.timeout });
 
     const asyncData = await useAsyncData(`formrelay-schema-${options.formId}`, () =>
       schemaClient.getSchema(),
@@ -77,6 +80,7 @@ export async function useFormRelay(options: Partial<UseFormRelayOptions> & { for
       botProtectionContainer: options.botProtectionContainer,
       botProtection: options.botProtection,
       honeypotField: options.honeypotField,
+      timeout: options.timeout,
       encryptionPin: options.encryptionPin ?? config.encryptionPin,
       unencryptedFields: options.unencryptedFields,
       validate: options.validate,

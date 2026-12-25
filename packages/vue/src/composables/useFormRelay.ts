@@ -24,6 +24,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     publicKey: options.publicKey,
     botProtection: options.botProtection,
     honeypotField: options.honeypotField,
+    timeout: options.timeout,
     encryptionPin: options.encryptionPin,
     unencryptedFields: options.unencryptedFields,
   });
