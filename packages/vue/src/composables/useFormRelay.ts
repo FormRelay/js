@@ -25,6 +25,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     botProtection: options.botProtection,
     honeypotField: options.honeypotField,
     encryptionPin: options.encryptionPin,
+    unencryptedFields: options.unencryptedFields,
   });
 
   const schema = ref<FormSchema | null>(null);
