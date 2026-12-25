@@ -105,7 +105,8 @@ export async function forgetAppKey(name = "default"): Promise<void> {
 
 /**
  * The fields as the visitor sent them. FormRelay could not check them, so
- * treat them as input from a stranger.
+ * treat them as input from a stranger. These are all fields, also when the
+ * form encrypts only some: nothing else in the submission is looked at.
  *
  * Throws a `MissingKeyError` without the key, and another error when nobody
  * can open it. Anyone can send your form such a submission, so catch errors

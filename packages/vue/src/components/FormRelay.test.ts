@@ -43,13 +43,18 @@ vi.mock("@formrelay/core", async (importOriginal) => {
 describe("FormRelay", () => {
   test("passes the encryption pin on, so a pinned form never sends plain text", () => {
     mount(FormRelay, {
-      props: { formId: "01abc", publicKey: "pk_fr_test", encryptionPin: "the-pin" },
+      props: {
+        formId: "01abc",
+        publicKey: "pk_fr_test",
+        encryptionPin: "the-pin",
+        unencryptedFields: ["name"],
+      },
       slots: { default: () => h("div") },
     });
 
     expect(createForm).toHaveBeenCalledWith(
       "01abc",
-      expect.objectContaining({ encryptionPin: "the-pin" }),
+      expect.objectContaining({ encryptionPin: "the-pin", unencryptedFields: ["name"] }),
     );
   });
 

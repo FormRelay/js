@@ -3,7 +3,7 @@ import { defineNuxtModule, addImports, addComponent, createResolver } from "@nux
 export interface ModuleOptions {
   publicKey?: string;
   secretKey?: string;
-  /** The fingerprint of your team's key, for all forms: no field is sent unencrypted. */
+  /** The fingerprint of your team's key, for all forms: no field is sent unencrypted but those in a form's `unencryptedFields`. */
   encryptionPin?: string;
 }
 

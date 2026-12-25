@@ -91,6 +91,11 @@ async function readStatement(statement: string, signer: string): Promise<JWTPayl
   }
 }
 
+/** What JSON makes of it, so that the names to lock are the names that are sent. */
+export function toPlain(data: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(data, refuseFiles)) as Record<string, unknown>;
+}
+
 /** JSON would turn these into {}, and nobody would know what got lost. */
 function refuseFiles(_: string, value: unknown): unknown {
   if (value instanceof Blob) {

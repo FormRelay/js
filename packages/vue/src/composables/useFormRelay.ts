@@ -25,6 +25,7 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
     botProtection: options.botProtection,
     honeypotField: options.honeypotField,
     encryptionPin: options.encryptionPin,
+    unencryptedFields: options.unencryptedFields,
   });
 
   const schema = ref<FormSchema | null>(null);
@@ -56,7 +57,8 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
 
   function initializeValues(loadedSchema: FormSchema) {
     for (const field of loadedSchema.fields) {
-      values[field.name] = "";
+      // A page with its own inputs may have been filled in by now.
+      if (!Object.keys(values).includes(field.name)) values[field.name] = "";
     }
   }
 

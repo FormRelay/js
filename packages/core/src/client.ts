@@ -1,5 +1,5 @@
 import type { HttpAdapter } from "./http/types";
-import type { BotProtection, FormSchema, SubmitOptions } from "./types";
+import type { BotProtection, FormEncryption, FormSchema, SubmitOptions } from "./types";
 import type { SubmitConfig, SubmitResult } from "./submit";
 import { createFetchAdapter } from "./http/fetch";
 import { createSchemaFetcher } from "./schema";
@@ -14,10 +14,16 @@ export interface FormClientOptions {
   honeypotField?: string;
   /**
    * The fingerprint of your team's key, from the form's setup page. With it,
-   * the form only ever sends submissions that your team alone can read: the
-   * key has to be signed by your team, and no field is sent unencrypted.
+   * the key has to be signed by your team, and no field is sent unencrypted
+   * but those in `unencryptedFields`.
    */
   encryptionPin?: string;
+  /**
+   * With a pin, the names of the fields that may be sent unencrypted, for a
+   * form that encrypts only some. Don't take the names or labels of the inputs
+   * from the schema then: a server that lies could swap them.
+   */
+  unencryptedFields?: string[];
 }
 
 export interface FormClient {
@@ -27,6 +33,7 @@ export interface FormClient {
 
 export function createForm(formId: string, options: FormClientOptions = {}): FormClient {
   const httpClient = options.httpClient ?? createFetchAdapter();
+  const pin = options.encryptionPin;
 
   const fetchSchema = options.publicKey
     ? createSchemaFetcher(formId, API_BASE_URL, options.publicKey, httpClient)
@@ -34,13 +41,26 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
 
   // An empty one must not mean "no pin". One that is undefined, like most build
   // variables that are not set, cannot be told apart from none: see the README.
-  if (options.encryptionPin !== undefined && !/^[\w-]{43}$/.test(options.encryptionPin)) {
+  if (pin !== undefined && !/^[\w-]{43}$/.test(pin)) {
     throw new Error("encryptionPin is not a key fingerprint: copy it from the form's setup page");
   }
 
-  if (options.encryptionPin && !options.publicKey) {
+  if (pin && !options.publicKey) {
     throw new Error("encryptionPin needs a publicKey, to load the form's encryption key");
   }
+
+  // Without a pin the list would promise more than it does: the server could
+  // say that the form is not encrypted at all.
+  if (options.unencryptedFields !== undefined && !pin) {
+    throw new Error("unencryptedFields needs an encryptionPin");
+  }
+
+  // In a text, "name" would also be found in "surname".
+  if (options.unencryptedFields !== undefined && !Array.isArray(options.unencryptedFields)) {
+    throw new Error("unencryptedFields has to be a list of names");
+  }
+
+  const unencryptedFields = new Set(options.unencryptedFields);
 
   let cachedSchema: FormSchema | null = null;
   let isOutdated = false;
@@ -70,22 +90,53 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
   }
 
   /**
-   * Loaded on demand, so forms without encryption don't pay for it. Only a
-   * language code in `_locale` stays readable: the server needs it to answer
-   * in the visitor's language.
+   * The names of the fields to send unencrypted too, for a form that encrypts
+   * only some. Which ones it encrypts is the server's word, so with a pin the
+   * website has to name each of the others. When it misses one, everything is
+   * encrypted: then nothing leaks and nothing gets lost.
+   */
+  function getReadableNames(names: string[], encryption?: FormEncryption | null): string[] {
+    if (encryption?.mode !== "fields" || !Array.isArray(encryption.fields)) return [];
+
+    // The last two mean something else next to a locked submission.
+    const locked = new Set([...encryption.fields, "_locale", "_encrypted"]);
+    const readable = names.filter((name) => !locked.has(name));
+    const missed = pin ? readable.filter((name) => !unencryptedFields.has(name)) : [];
+
+    if (missed.length && unencryptedFields.size) {
+      console.warn(
+        `[FormRelay] All fields are encrypted, as unencryptedFields misses: ${missed.join(", ")}`,
+      );
+    }
+
+    return missed.length ? [] : readable;
+  }
+
+  /**
+   * Loaded on demand, so forms without encryption don't pay for it. All fields
+   * are locked. In a form that encrypts only some, the others are sent next to
+   * that for FormRelay to use: what the team opens is what the visitor sent.
+   *
+   * A language code in `_locale` stays readable: the server needs it to answer
+   * in the visitor's language. With a pin only when the website lists it, as
+   * the server could ask for something else under that name.
    */
   async function lockSubmission(data: Record<string, unknown>, schema: FormSchema | null) {
-    const { _locale, ...fields } = data;
-    const hasLocale = typeof _locale === "string" && /^[a-z]{2}([-_][a-z]{2})?$/i.test(_locale);
-    const { lockFields } = await import("./encryption");
-    const block = await lockFields(
-      hasLocale ? fields : data,
-      formId,
-      schema?.encryption,
-      options.encryptionPin,
-    );
+    const { lockFields, toPlain } = await import("./encryption");
+    const all = toPlain(data);
+    const { _locale, ...rest } = all;
+    const mayReadLocale = !pin || unencryptedFields.has("_locale");
+    const hasLocale =
+      mayReadLocale && typeof _locale === "string" && /^[a-z]{2}([-_][a-z]{2})?$/i.test(_locale);
+    const fields = hasLocale ? rest : all;
+    const block = await lockFields(fields, formId, schema?.encryption, pin);
+    const readable = getReadableNames(Object.keys(fields), schema?.encryption);
 
-    return { _encrypted: block, ...(hasLocale ? { _locale } : {}) };
+    return {
+      ...Object.fromEntries(readable.map((name) => [name, fields[name]])),
+      _encrypted: block,
+      ...(hasLocale ? { _locale } : {}),
+    };
   }
 
   return {
@@ -104,12 +155,12 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
       try {
         schema ??= await loadSchema();
 
-        if (schema?.encryption || options.encryptionPin) {
+        if (schema?.encryption || pin) {
           fields = await lockSubmission(data, schema);
         }
       } catch (error) {
         // A form without encryption whose schema does not load.
-        if (!schema && !options.encryptionPin) throw error;
+        if (!schema && !pin) throw error;
 
         forgetSchema();
         return {
@@ -120,10 +171,13 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
 
       const result = await submitForm(fields, getSubmitConfig(schema), httpClient, submitOptions);
 
-      // The key changed since the schema was loaded: load it again next time.
+      // The key, or what the form encrypts, changed since the schema was
+      // loaded: load it again next time.
       if (
         !result.success &&
-        /#(unknown-encryption-key|encryption-required)$/.test(result.error.type)
+        /#(unknown-encryption-key|encryption-required|invalid-encrypted-submission)$/.test(
+          result.error.type,
+        )
       ) {
         forgetSchema();
       }

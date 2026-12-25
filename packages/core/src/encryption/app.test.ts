@@ -42,6 +42,12 @@ describe("openSubmission", () => {
     ).toEqual({ naam: "Bo" });
   });
 
+  test("takes nothing from what is next to the block", async () => {
+    const partly = { ...submission, data: { naam: "forged" }, additional_data: { iban: "forged" } };
+
+    expect(await openSubmission(partly, formKeys, await appKey())).toEqual(vectors.fields);
+  });
+
   test("says so when the app was not given the key", async () => {
     await expect(openSubmission(submission, [], await appKey())).rejects.toThrow(MissingKeyError);
   });
