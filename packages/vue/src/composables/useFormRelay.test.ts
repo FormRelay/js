@@ -171,6 +171,17 @@ describe("useFormRelay", () => {
     expect(values).toMatchObject({ email: "zoe@example.com", name: "" });
   });
 
+  test("gives a field a value when objects have something by that name", () => {
+    const fields = [{ ...mockFields[1]!, name: "constructor" }];
+    const { values } = useFormRelay({
+      formId: "01abc",
+      publicKey: "pk_fr_test",
+      initialSchema: { ...mockSchema, fields },
+    });
+
+    expect({ ...values }).toHaveProperty("constructor", "");
+  });
+
   test("refuses an encrypted schema that it cannot load a key for", () => {
     expect(() =>
       useFormRelay({
