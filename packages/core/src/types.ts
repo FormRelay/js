@@ -15,7 +15,9 @@ export interface FormSchema {
 
 /** Set when the form takes submissions that are locked in the browser. */
 export interface FormEncryption {
-  mode: "optional" | "required";
+  /** With `fields`, only the fields that `fields` names are not also sent unencrypted. */
+  mode: "optional" | "required" | "fields";
+  fields?: string[] | null;
   key: EncryptionKey | null;
   /** Signed statements that lead from the team's signing keys to `key`. */
   statements?: string[];
