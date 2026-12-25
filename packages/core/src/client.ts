@@ -118,16 +118,17 @@ export function createForm(formId: string, options: FormClientOptions = {}): For
    * that for FormRelay to use: what the team opens is what the visitor sent.
    *
    * A language code in `_locale` stays readable: the server needs it to answer
-   * in the visitor's language. With a pin not when it is one of the form's
-   * fields, as the server could ask anything there.
+   * in the visitor's language. With a pin only when the website lists it, as
+   * the server could ask for something else under that name.
    */
   async function lockSubmission(data: Record<string, unknown>, schema: FormSchema | null) {
-    const { _locale, ...rest } = data;
-    const isAsked = Boolean(pin && schema?.fields.some(({ name }) => name === "_locale"));
+    const { lockFields, toPlain } = await import("./encryption");
+    const all = toPlain(data);
+    const { _locale, ...rest } = all;
+    const mayReadLocale = !pin || unencryptedFields.has("_locale");
     const hasLocale =
-      !isAsked && typeof _locale === "string" && /^[a-z]{2}([-_][a-z]{2})?$/i.test(_locale);
-    const fields = hasLocale ? rest : data;
-    const { lockFields } = await import("./encryption");
+      mayReadLocale && typeof _locale === "string" && /^[a-z]{2}([-_][a-z]{2})?$/i.test(_locale);
+    const fields = hasLocale ? rest : all;
     const block = await lockFields(fields, formId, schema?.encryption, pin);
     const readable = getReadableNames(Object.keys(fields), schema?.encryption);
 

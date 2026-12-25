@@ -57,7 +57,7 @@ A pin that is `undefined` is no pin. When it comes from a build variable, add `?
 
 Without a pin, FormRelay decides whether the form is encrypted and with which key. A page that was open before you switched encryption on, or opened within a minute after, keeps sending unencrypted until it is reloaded or refused. A form that requires encryption refuses those submissions; one that has it as optional stores them.
 
-Three things stay readable next to the locked fields, because FormRelay needs them to answer: a language code in `_locale`, the empty honeypot field and the bot protection token. Files can't be sent with an encrypted form.
+Three things stay readable next to the locked fields, because FormRelay needs them to answer: a language code in `_locale`, the empty honeypot field and the bot protection token. With a pin, `_locale` is locked too, unless you list it in `unencryptedFields`: without it, FormRelay answers in the form's own language. Files can't be sent with an encrypted form.
 
 ### Encrypt only some fields
 
@@ -71,12 +71,12 @@ const form = createForm("your-form-id", {
 });
 ```
 
-- **Write the inputs yourself**, with your own labels and names. When you build them from the schema, a server that lies could put the label "Social security number" on the field `name`, which may be sent unencrypted.
+- **Write the inputs yourself**, with your own labels and names. When you build them from the schema, a server that lies could put the label "Social security number" on the field `name`, which may be sent unencrypted. Error texts come from the server too, so show your own when that matters.
 - **Take a field out of the list when you encrypt it in FormRelay later.** A field that FormRelay says is encrypted is not sent unencrypted, but the pin is there for when FormRelay's word is wrong.
 - When a submission has a field that is not in the list and not encrypted in FormRelay either, nothing of it is sent unencrypted, and the console names the field. No submission is lost, but FormRelay can't use its fields in notifications, search or conditions.
-- When the form encrypts all fields, the list does nothing.
+- When you switch the form to encrypt all fields, remove the list.
 
-FormRelay sees the names of the fields that a form encrypts. It never sees what is in them.
+FormRelay sees the names of the fields that a form encrypts, not what is in them.
 
 ## Open submissions in your own app
 
