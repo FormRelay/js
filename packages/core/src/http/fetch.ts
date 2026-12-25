@@ -7,6 +7,7 @@ export function createFetchAdapter(): HttpAdapter {
         method: "GET",
         headers: options.headers,
         ...(options.cache ? { cache: options.cache } : {}),
+        ...(options.signal ? { signal: options.signal } : {}),
       });
       return {
         status: response.status,
@@ -23,6 +24,7 @@ export function createFetchAdapter(): HttpAdapter {
           ...options.headers,
         },
         body: JSON.stringify(body),
+        ...(options.signal ? { signal: options.signal } : {}),
       });
       return {
         status: response.status,

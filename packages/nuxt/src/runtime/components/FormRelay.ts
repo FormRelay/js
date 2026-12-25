@@ -19,6 +19,7 @@ export default defineComponent({
       default: undefined,
     },
     honeypotField: { type: String, default: undefined },
+    timeout: { type: Number, default: undefined },
     encryptionPin: { type: String, default: undefined },
     unencryptedFields: { type: Array as PropType<string[]>, default: undefined },
     validate: {
@@ -43,6 +44,7 @@ export default defineComponent({
       botProtectionContainer: toRef(props, "botProtectionContainer"),
       botProtection: props.botProtection,
       honeypotField: props.honeypotField,
+      timeout: props.timeout,
       encryptionPin: props.encryptionPin,
       unencryptedFields: props.unencryptedFields,
       validate: props.validate,

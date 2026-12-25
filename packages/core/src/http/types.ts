@@ -7,6 +7,8 @@ export interface RequestOptions {
   headers: Record<string, string>;
   /** As in `fetch`: skips every cache on the way. */
   cache?: "no-store";
+  /** Aborts the request when it takes longer than the `timeout` of the form. */
+  signal?: AbortSignal;
 }
 
 export interface HttpResponse {
