@@ -57,7 +57,8 @@ export function useFormRelay(options: UseFormRelayOptions): UseFormRelayReturn {
 
   function initializeValues(loadedSchema: FormSchema) {
     for (const field of loadedSchema.fields) {
-      values[field.name] = "";
+      // A page with its own inputs may have been filled in by now.
+      values[field.name] ??= "";
     }
   }
 

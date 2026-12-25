@@ -158,6 +158,19 @@ describe("useFormRelay", () => {
     expect(values.name).toBe("");
   });
 
+  test("keeps what was typed before the schema arrives", async () => {
+    const { values } = useFormRelay({
+      formId: "01abc",
+      publicKey: "pk_fr_test",
+    });
+    values.email = "zoe@example.com";
+
+    await nextTick();
+    await nextTick();
+
+    expect(values).toMatchObject({ email: "zoe@example.com", name: "" });
+  });
+
   test("refuses an encrypted schema that it cannot load a key for", () => {
     expect(() =>
       useFormRelay({
